@@ -1,0 +1,35 @@
+version: 2
+project_name: zte_F8748Q_cli
+
+builds:
+  - main: ./cmd/zte_F8748Q_cli
+    env: [CGO_ENABLED=0]
+    goos: [linux, windows, darwin]
+    goarch: [amd64, arm64, arm]
+    goarm: ["6", "7"] # 32-bit Raspberry Pi
+    ignore:
+      - goos: windows
+        goarch: arm
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+  sort: asc
+
+release:
+  # The workflow tags only its own checkout. GitHub creates the real tag, on
+  # this commit, when the release is published.
+  target_commitish: "{{ .FullCommit }}"
+  prerelease: auto

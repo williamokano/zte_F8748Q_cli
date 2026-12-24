@@ -1,0 +1,83 @@
+# zte_F8748Q_cli
+
+Command line tool and Go package for managing a ZTE F8748Q router through the
+requests its web interface makes. The router has no documented API, so a
+firmware update may break this.
+
+## Tested on
+
+| Model | Hardware | Firmware |
+|---|---|---|
+| F8748Q | V2.0 | V2.0.10P1N6B |
+
+Every command reads the router's version and logs a warning if it isn't in this
+table. It still runs, but requests may fail or behave differently, so take care
+when changing settings.
+
+## Use
+
+Download a build for Linux, Windows or macOS from the
+[releases page](https://github.com/williamokano/zte_F8748Q_cli/releases). On a
+Raspberry Pi, use `arm64` for a 64-bit system, or `armv7` or `armv6` for a 32-bit
+one. Or install it with Go:
+
+```sh
+go install github.com/williamokano/zte_F8748Q_cli/cmd/zte_F8748Q_cli@latest
+# or, from a checkout: go build -o bin/ ./cmd/...
+
+zte_F8748Q_cli auth check
+zte_F8748Q_cli wifi list [--json]
+zte_F8748Q_cli wifi on AP3
+zte_F8748Q_cli wifi off AP3
+zte_F8748Q_cli wifi set AP3 --ssid "Name" --wifi-password="secret"
+zte_F8748Q_cli wifi set AP3 --wifi-password                 # hidden prompt, asked twice
+echo "secret" | zte_F8748Q_cli wifi set AP3 --wifi-password-stdin
+```
+
+### Router login
+
+The first of these that has a value wins:
+
+1. Flags: `--host`, `-u USER`, and `-pPASS` or `--password=PASS`. `-p` alone
+   asks for the password, and `--password-stdin` reads it from a pipe.
+   Passwords given as flags are visible in shell history and process lists.
+2. Environment: `ZTE_HOST`, `ZTE_USERNAME`, `ZTE_PASSWORD`. To load them from
+   `.env`: `set -a; . ./.env; set +a`
+3. Config file: `~/.config/zte_F8748Q_cli/config.yaml`, or the one given with `--config`.
+   Run `chmod 600` on it.
+
+   ```yaml
+   host: 192.168.1.1
+   username: admin
+   password: "secret"   # keep the quotes
+   ```
+4. A hidden prompt for the password, if there is a terminal.
+
+### Logs
+
+Logs go to standard error, so they don't mix with `--json` output. The level is
+`info` by default. Change it with `--log-level debug`, `ZTE_LOG_LEVEL` or
+`log_level` in the config file. Logs never contain passwords or tokens.
+
+### WiFi IDs
+
+`AP1` to `AP12` are the router's own slots. Each belongs to one band and keeps
+its ID when the network is renamed or turned off. Changes are read back to
+confirm that the router applied them.
+
+## Good to know
+
+- Each command logs in, which ends any open session in the router's web pages.
+- Band steering may link networks that share a name across bands. This is
+  untested, so take care when changing one of them.
+
+## Release
+
+Run the **Release** workflow on GitHub from `main` and enter a version such as
+`v0.1.0`. It runs the tests, then creates the tag and the release.
+
+## Test
+
+`go test ./...` runs against a simulated router on your own computer. The tests
+cannot connect to any other machine, so they are safe to run at home. They catch
+mistakes in this code, not changes in the router's firmware.

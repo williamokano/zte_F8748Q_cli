@@ -1,0 +1,210 @@
+// Package fakerouter simulates a ZTE F8748Q for tests. It only knows what was
+// seen on a real router: passing tests don't prove that a real one agrees.
+package fakerouter
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/pem"
+	"fmt"
+	"html"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The login the router accepts, and the values it hands out.
+const (
+	Username  = "admin"
+	Password  = "secret"
+	Token     = "FakeTokenForTestsOnly123"
+	Challenge = "81726354"
+)
+
+// Router mimics the router, including its signature and encryption checks. Its
+// exported fields let tests look at and change its state.
+type Router struct {
+	t            *testing.T
+	key          *rsa.PrivateKey
+	APs          []map[string]string
+	Passwords    map[string]string
+	Writes       []url.Values
+	LoggedIn     bool
+	Locked       int
+	IgnoreWrites bool // accept writes without applying them
+	Firmware     string
+}
+
+// New starts a router on this computer and returns its address.
+func New(t *testing.T) (*Router, string) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ap := func(n int, radio, ssid, enable, security string) map[string]string {
+		return map[string]string{
+			"_InstID": fmt.Sprintf("DEV.WIFI.AP%d", n), "WLANViewName": "DEV.WIFI." + radio, "ESSID": ssid,
+			"Enable": enable, "WebSecType": security, "BeaconType": "11i", "ESSIDHideEnable": "0",
+			"MaxUserNum": "32", "VapIsolationEnable": "0",
+		}
+	}
+	r := &Router{t: t, key: key, Firmware: "V2.0.10P1N6B",
+		APs: []map[string]string{
+			ap(1, "RD1", "Home", "1", "WPA2_PSK_AES"),
+			ap(3, "RD1", "Guest", "1", "WPA2_PSK_AES"),
+			ap(5, "RD2", "Home", "1", "WPA2_PSK_AES"),
+			ap(6, "RD2", "Cafe", "0", "None"),
+		},
+		Passwords: map[string]string{"AP1": "home-pass-1", "AP3": "guest & pass+1", "AP5": "home-pass-1"},
+	}
+	server := httptest.NewTLSServer(r)
+	t.Cleanup(server.Close)
+	return r, strings.TrimPrefix(server.URL, "https://")
+}
+
+func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	q := req.URL.Query()
+	body, _ := io.ReadAll(req.Body)
+	form, _ := url.ParseQuery(string(body))
+	switch {
+	case q.Get("_type") == "":
+		der, _ := x509.MarshalPKIXPublicKey(&r.key.PublicKey)
+		text := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+		fmt.Fprintf(w, `<script>var pubKey = "%s";</script>`, strings.ReplaceAll(strings.TrimSpace(string(text)), "\n", `\n`))
+	case q.Get("_tag") == "login_entry" && req.Method == http.MethodGet:
+		fmt.Fprintf(w, `{"lockingTime":%d,"loginErrMsg":"","promptMsg":"","sess_token":"pre"}`, r.Locked)
+	case q.Get("_tag") == "login_token":
+		fmt.Fprintf(w, "<ajax_response_xml_root>%s</ajax_response_xml_root>", Challenge)
+	case q.Get("_tag") == "login_entry":
+		want := sha256.Sum256([]byte(Password + Challenge))
+		if form.Get("Username") == Username && form.Get("Password") == hex.EncodeToString(want[:]) && form.Get("_sessionTOKEN") == "pre" {
+			r.LoggedIn = true
+			io.WriteString(w, `{"login_need_refresh":true}`)
+			return
+		}
+		io.WriteString(w, `{"loginErrMsg":"wrong password"}`)
+	case q.Get("_tag") == "logout_entry":
+		r.LoggedIn = false
+	case !r.LoggedIn:
+		io.WriteString(w, "<html>login<br></html>")
+	case q.Get("_type") == "menuView":
+		io.WriteString(w, `_sessionTmpToken = "`)
+		for _, b := range []byte(Token) {
+			fmt.Fprintf(w, `\x%02x`, b)
+		}
+		io.WriteString(w, `";`)
+	case req.Method == http.MethodPost:
+		r.write(w, req, string(body), form)
+	default:
+		r.read(w, q.Get("_tag"))
+	}
+}
+
+func (r *Router) read(w io.Writer, tag string) {
+	objs := map[string][]map[string]string{}
+	switch tag {
+	case "wlan_wlansssidconf_lua.lua":
+		objs["OBJ_WLANAP_ID"] = r.APs
+		for id, password := range r.Passwords {
+			objs["OBJ_WLANPSK_ID"] = append(objs["OBJ_WLANPSK_ID"],
+				map[string]string{"_InstID": "DEV.WIFI." + id + ".PSK1", "KeyPassphrase": EncryptForPage(password)})
+		}
+	case "wlan_wlanbasicadconf_lua.lua":
+		objs["OBJ_WLANSETTING_ID"] = []map[string]string{
+			{"_InstID": "DEV.WIFI.RD1", "Band": "2.4GHz", "Standard": "b,g,n,ax,be", "BandWidth": "20MHz", "AutoChannelEnabled": "1"},
+			{"_InstID": "DEV.WIFI.RD2", "Band": "5GHz", "Standard": "a,n,ac,ax,be", "BandWidth": "160MHz", "AutoChannelEnabled": "0"},
+		}
+	case "wlan_wlanstatus_lua.lua":
+		objs["OBJ_WLANCONFIGDRV_ID"] = []map[string]string{
+			{"_InstID": "DEV.WIFI.AP3", "RealRF": "1", "ChannelInUsed": "6", "BandWidthInUsed": "20MHz", "TotalBytesSent": "42"},
+		}
+	case "devmgr_statusmgr_lua.lua":
+		objs["OBJ_DEVINFO_ID"] = []map[string]string{
+			{"_InstID": "IGD", "ModelName": "F8748Q", "HardwareVer": "V2.0", "SoftwareVer": r.Firmware},
+		}
+	case "wlan_client_stat_lua.lua":
+		objs["OBJ_WLAN_AD_ID"] = []map[string]string{{"AliasName": "DEV.WIFI.AP3"}, {"AliasName": "DEV.WIFI.AP3"}}
+	default:
+		r.t.Errorf("unexpected read of %s", tag)
+	}
+	io.WriteString(w, "<r><IF_ERRORPARAM>SUCC</IF_ERRORPARAM><IF_ERRORSTR>SUCC</IF_ERRORSTR>")
+	for name, instances := range objs {
+		fmt.Fprintf(w, "<%s>", name)
+		for _, fields := range instances {
+			io.WriteString(w, "<Instance>")
+			for k, v := range fields {
+				fmt.Fprintf(w, "<ParaName>%s</ParaName><ParaValue>%s</ParaValue>", k, html.EscapeString(v))
+			}
+			io.WriteString(w, "</Instance>")
+		}
+		fmt.Fprintf(w, "</%s>", name)
+	}
+	io.WriteString(w, "</r>")
+}
+
+func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Values) {
+	digest := sha256.Sum256([]byte(body))
+	if got := r.decryptRSA(req.Header.Get("Check")); got != hex.EncodeToString(digest[:]) {
+		r.t.Errorf("bad signature %q", got)
+	}
+	if form.Get("_sessionTOKEN") != Token || form.Get("IF_ACTION") != "Apply" {
+		r.t.Errorf("bad token or action in %q", body)
+	}
+	r.Writes = append(r.Writes, form)
+	if !r.IgnoreWrites {
+		for _, ap := range r.APs {
+			if ap["_InstID"] != form.Get("_InstID") {
+				continue
+			}
+			for _, name := range []string{"Enable", "ESSID"} {
+				if form.Has(name) {
+					ap[name] = form.Get(name)
+				}
+			}
+			if form.Get("_PSKCONIG") == "Y" {
+				r.Passwords[strings.TrimPrefix(ap["_InstID"], "DEV.WIFI.")] = r.password(form)
+			}
+		}
+	}
+	io.WriteString(w, "<r><IF_ERRORSTR>SUCC</IF_ERRORSTR></r>")
+}
+
+func (r *Router) decryptRSA(value string) string {
+	data, _ := base64.StdEncoding.DecodeString(value)
+	plain, err := rsa.DecryptPKCS1v15(nil, r.key, data)
+	if err != nil {
+		r.t.Errorf("RSA: %v", err)
+	}
+	return string(plain)
+}
+
+func (r *Router) password(form url.Values) string {
+	key, iv, _ := strings.Cut(r.decryptRSA(form.Get("encode")), "+")
+	k, v := sha256.Sum256([]byte(key)), sha256.Sum256([]byte(iv))
+	data, _ := base64.StdEncoding.DecodeString(form.Get("KeyPassphrase"))
+	block, _ := aes.NewCipher(k[:])
+	cipher.NewCBCDecrypter(block, v[:16]).CryptBlocks(data, data)
+	return strings.TrimRight(string(data), "\x00")
+}
+
+// EncryptForPage encrypts a value the way the router does when it is read.
+func EncryptForPage(plain string) string {
+	reversed := []byte(Token)
+	slices.Reverse(reversed)
+	k, v := sha256.Sum256([]byte(Token)), sha256.Sum256(reversed)
+	data := make([]byte, (len(plain)+15)/16*16)
+	copy(data, plain)
+	block, _ := aes.NewCipher(k[:])
+	cipher.NewCBCEncrypter(block, v[:16]).CryptBlocks(data, data)
+	return base64.StdEncoding.EncodeToString(data)
+}

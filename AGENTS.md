@@ -1,0 +1,140 @@
+# Instructions for agents
+
+This repository is the interface to a ZTE F8748Q router: a Go package and a
+command line tool. Home Assistant and a Terraform provider are meant to be
+built on top of it, so keep anything specific to them out.
+
+## Layout
+
+- `f8748q/`: the client package. Standard library only, because other projects
+  import it. It must not read environment variables, files or the terminal.
+  - `client.go`: login, logout, requests, signed writes
+  - `crypto.go`: encryption of writes and of secret fields
+  - `xml.go`: parsing of the router's replies
+  - `device.go`: model and firmware, and the list of tested versions
+  - `wifi.go`: WiFi features
+- `cmd/zte_F8748Q_cli/`: the command line tool (Cobra, Viper, `x/term`), with
+  one file per domain, such as `auth.go` and `wifi.go`.
+- `internal/fakerouter/`: the simulated router that tests use.
+- `internal/dial/`: network connections, with the block that protects real
+  routers from tests.
+- `.goreleaser.yaml`, `.github/workflows/release.yml`: releases, started by hand
+  on GitHub. Never start one or push a tag unless asked. Actions are pinned to
+  commit hashes: keep the version comment in step.
+- `.github/workflows/ci.yml`, `.github/dependabot.yml`: checks on every pull
+  request, and weekly dependency updates.
+- `tasks/todo.md`: what is done and what is still unknown.
+
+## Commands
+
+Every command follows this structure:
+
+```
+zte_F8748Q_cli <domain> <subcommand> [<subcommand> ...] [arguments] [flags]
+```
+
+For example `auth check`, `wifi list` and `wifi set AP3 --ssid NAME`.
+
+- The first word is the domain: the thing being managed, as a noun. Everything
+  about the login goes under `auth`, everything about WiFi under `wifi`.
+- Never add an action at the top level, such as `check-login`. If no domain
+  fits, add one, even for a single command.
+- Nest deeper when a domain has parts of its own, rather than joining words with
+  hyphens: `dhcp lease list`, not `dhcp list-leases`.
+- The last word is an action: `list`, `set`, `on`, `check`. Use the same word for
+  the same action in every domain.
+- Create domains and their parts with `groupCommand`, in the domain's own file.
+- The built-in `help` and `completion` commands are the only exceptions.
+
+## Before you finish
+
+```sh
+gofmt -l .                      # must print nothing
+go vet ./...
+go test -race ./...             # offline, uses a fake router
+go build -o bin/ ./cmd/...
+```
+
+New behaviour needs a test. Extend `internal/fakerouter` for router features, and
+the stub in `cmd/zte_F8748Q_cli/main_test.go` for commands.
+
+Automated tests must never reach a real router:
+
+- Every test package that can log in calls `dial.LoopbackOnly()` in `TestMain`,
+  which blocks all connections to other machines. Never remove or bypass it, or
+  add a build tag, flag or variable that turns it off.
+- Never use a self-hosted runner, or put router settings in GitHub secrets.
+- The fake router only repeats what was seen on the real one. When a real one
+  behaves differently, change the fake to match before fixing the client.
+
+## The real router
+
+It is someone's working internet connection.
+
+- Never write to it without the owner's explicit approval for that change.
+  Approval for one setting doesn't cover another.
+- Before a live write test, save the current value. Restore it even if a step
+  fails, then compare all related settings with how they were.
+- Every login ends any open session in the web pages, whichever account it
+  uses. Log in as rarely as possible, and do related work in one session.
+- Never retry a failed login: the router locks after repeated failures.
+- Never call reboot, reset, upgrade or upload endpoints.
+
+### Tested versions
+
+`tested` in `f8748q/device.go` and the table in `README.md` list the versions this
+was tried on. Add one only after its owner ran the commands on that real router,
+including a change that was read back and restored. Passing tests are not enough.
+
+## How the router works
+
+There is no documentation. The JavaScript in the router's own pages is the
+reference: read what a page sends before implementing a write.
+
+- Login: `sha256(password + login_token)`, see `Client.login`.
+- Reads: open the page (`_type=menuView`), then get its data
+  (`_type=menuData`). Without opening the page first, data may be refused.
+- Writes: a form that ends with the page's `_sessionTOKEN`, plus a `Check`
+  header with the RSA-encrypted SHA-256 of the exact body. Spaces must be sent
+  as `%20`, not `+`.
+- The RSA key differs per firmware, so it is read from the login page.
+- Secret fields are AES-encrypted. Values that are read use the page token as
+  key, so they look different in every session. Values that are written use a
+  random key, sent RSA-encrypted in the `encode` field.
+- `IF_ERRORSTR` other than `SUCC` is an error, even with HTTP status 200.
+- A write can be accepted without being applied. Read it back to confirm.
+- The router never returns the WAN and TR-069 passwords.
+- WiFi slots `AP1` to `AP12` are stable IDs. Names are not unique.
+- Band steering may link slots that share a name. This is untested.
+
+## Secrets
+
+- Never log or print passwords, tokens, password hashes or form values. Log
+  field names instead. `TestLogsHaveNoSecrets` guards this: extend it when you
+  add a secret.
+- Error messages must not repeat arguments that could be a password.
+- Never commit `.env` or `backups/`, or put real network names, passwords,
+  serial numbers or addresses in code, tests or documents.
+
+## Logs
+
+Use `log/slog`. The package logs to `Config.Logger`; the tool writes to standard
+error. Results go to standard output.
+
+- Debug: each step and request. Be generous.
+- Info (the default level): changes made to the router. Reads stay silent.
+- Warn: something is wrong, but the command still succeeds.
+- Error: the command failed. Return errors, and let `app.run` log them once.
+
+## Style
+
+- Prefer the standard library and simple code. Ask before adding a dependency.
+- Comments explain why, not what.
+- Check input before logging in, so that a mistake doesn't cost a session.
+- Update `README.md` when commands or settings change.
+
+## Commits
+
+- Commit and push only when asked.
+- Never add co-author lines.
+- Short imperative subject, such as "Add port forwarding list".
