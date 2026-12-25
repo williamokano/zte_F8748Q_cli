@@ -21,6 +21,8 @@ func TestMain(m *testing.M) {
 }
 
 type stubRouter struct {
+	routerClient // commands without a method below are tested on the fake router
+
 	cfg    f8748q.Config
 	logins int
 	id     string

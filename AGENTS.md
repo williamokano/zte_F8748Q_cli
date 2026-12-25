@@ -12,7 +12,8 @@ built on top of it, so keep anything specific to them out.
   - `crypto.go`: encryption of writes and of secret fields
   - `xml.go`: parsing of the router's replies
   - `device.go`: model and firmware, and the list of tested versions
-  - `wifi.go`: WiFi features
+  - `values.go`: reading numbers, codes and addresses from fields
+  - `wifi*.go`, `lan.go`, `wan.go` and so on: one file per feature
 - `cmd/zte_F8748Q_cli/`: the command line tool (Cobra, Viper, `x/term`), with
   one file per domain, such as `auth.go` and `wifi.go`.
 - `internal/fakerouter/`: the simulated router that tests use.
@@ -44,6 +45,7 @@ For example `auth check`, `wifi list` and `wifi set AP3 --ssid NAME`.
   hyphens: `dhcp lease list`, not `dhcp list-leases`.
 - The last word is an action: `list`, `set`, `on`, `check`. Use the same word for
   the same action in every domain.
+- Create commands that only read with `viewCommand`, which adds `--json`.
 - Create domains and their parts with `groupCommand`, in the domain's own file.
 - The built-in `help` and `completion` commands are the only exceptions.
 

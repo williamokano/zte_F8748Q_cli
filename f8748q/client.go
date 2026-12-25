@@ -184,8 +184,8 @@ func (c *Client) openPage(ctx context.Context, view string) (string, error) {
 }
 
 // read returns the objects of a data endpoint. Its page must be open.
-func (c *Client) read(ctx context.Context, tag string) (objects, error) {
-	reply, err := c.get(ctx, "menuData", tag)
+func (c *Client) read(ctx context.Context, tag string, extra ...field) (objects, error) {
+	reply, err := c.get(ctx, "menuData", tag, extra...)
 	if err != nil {
 		return nil, err
 	}

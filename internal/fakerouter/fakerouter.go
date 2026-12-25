@@ -43,6 +43,7 @@ type Router struct {
 	Locked       int
 	IgnoreWrites bool // accept writes without applying them
 	Firmware     string
+	Empty        bool                // endpoints in replies.go have no data
 	Stations     []map[string]string // devices connected over WiFi
 }
 
@@ -147,18 +148,20 @@ func (r *Router) read(w io.Writer, tag string) {
 		objs["OBJ_DEVINFO_ID"] = []map[string]string{
 			{"_InstID": "IGD", "ModelName": "F8748Q", "HardwareVer": "V2.0", "SoftwareVer": r.Firmware},
 		}
-	case "Localnet_LanMgrIpv4_DHCPHostInfo_lua.lua":
-		objs["OBJ_DHCPHOSTINFO_ID"] = []map[string]string{
-			{"HostName": "phone", "IPAddr": "192.0.2.10", "MACAddr": "02:00:00:00:00:10", "PhyPortName": "SSID3", "ExpiredTime": "3600"},
-			{"HostName": "name-from-dhcp", "IPAddr": "192.0.2.11", "MACAddr": "02:00:00:00:00:11", "PhyPortName": "SSID3", "ExpiredTime": "-1"},
-			{"HostName": "old-phone", "IPAddr": "192.0.2.20", "MACAddr": "00:00:5e:00:53:20", "PhyPortName": "SSID5", "ExpiredTime": "7200"},
-			{"HostName": "desktop", "IPAddr": "192.0.2.30", "MACAddr": "00:00:5e:00:53:30", "PhyPortName": "LAN5", "ExpiredTime": "7200"},
-			{"HostName": "expired", "IPAddr": "", "MACAddr": "00:00:5e:00:53:40", "PhyPortName": "SSID5", "ExpiredTime": "0"},
-		}
+		objs["OBJ_CPUMEMUSAGE_ID"] = []map[string]string{{"_InstID": "IGD", "CpuUsage1": "3", "CpuUsage2": "1", "CpuUsage3": "0", "CpuUsage4": "2", "MemUsage": "36"}}
+		objs["OBJ_FLASHINFO_ID"] = []map[string]string{{"_InstID": "IGD", "Flash_Percent_Used": "66"}}
+		objs["OBJ_CPU_TEMPERATURE_ID"] = []map[string]string{{"_InstID": "IGD", "CPUTemp": "77℃"}}
+		objs["OBJ_POWERONTIME_ID"] = []map[string]string{{"_InstID": "IGD", "PowerOnTime": "90061"}}
 	case "wlan_client_stat_lua.lua":
 		objs["OBJ_WLAN_AD_ID"] = r.Stations
 	default:
-		r.t.Errorf("unexpected read of %s", tag)
+		reply, ok := replies[tag]
+		if !ok {
+			r.t.Errorf("unexpected read of %s", tag)
+		}
+		if !r.Empty {
+			objs = reply
+		}
 	}
 	io.WriteString(w, "<r><IF_ERRORPARAM>SUCC</IF_ERRORPARAM><IF_ERRORSTR>SUCC</IF_ERRORSTR>")
 	for name, instances := range objs {

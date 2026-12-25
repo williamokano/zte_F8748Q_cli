@@ -12,4 +12,5 @@
 - [x] End-to-end tests on the fake router, connection block, CI, Dependabot
 - [x] Warning on untested router versions
 - [x] `wifi client list [--all]` and `wifi client count` (#1)
+- [x] `lan`, `dhcp lease`, `system`, `wan`, `voip`, `usb`, `route`: read-only lists and status (#2 to #9)
 - [ ] Unknown: does band steering link AP1/AP5/AP9 when one is changed?

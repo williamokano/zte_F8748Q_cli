@@ -2,8 +2,6 @@ package f8748q
 
 import (
 	"context"
-	"net"
-	"strconv"
 	"strings"
 )
 
@@ -55,7 +53,7 @@ func (c *Client) ListAllWiFiClients(ctx context.Context) ([]WiFiClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	leases, err := c.readLeases(ctx)
+	leases, err := c.ListLeases(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -64,34 +62,24 @@ func (c *Client) ListAllWiFiClients(ctx context.Context) ([]WiFiClient, error) {
 		online[strings.ToLower(client.MAC)] = i
 	}
 	for _, lease := range leases {
-		var left *int64
-		if lease["ExpiredTime"] != "" {
-			n := c.number(lease, "ExpiredTime")
-			left = &n
-		}
-		if i, ok := online[strings.ToLower(lease["MACAddr"])]; ok {
-			clients[i].Lease = left
+		if i, ok := online[strings.ToLower(lease.MAC)]; ok {
+			clients[i].Lease = lease.Left
 			if clients[i].Name == "" {
-				clients[i].Name = lease["HostName"]
+				clients[i].Name = lease.Name
 			}
-			continue
+		} else if strings.HasPrefix(lease.Port, "AP") {
+			ap := status.find("OBJ_WLANAP_ID", instPrefix+lease.Port)
+			clients = append(clients, WiFiClient{
+				Name:       lease.Name,
+				IP:         lease.IP,
+				MAC:        lease.MAC,
+				PrivateMAC: lease.PrivateMAC,
+				WiFiID:     lease.Port,
+				SSID:       ap["ESSID"],
+				Band:       status.find("OBJ_WLANSETTING_ID", ap["WLANViewName"])["Band"],
+				Lease:      lease.Left,
+			})
 		}
-		// SSID5 is the network AP5. Other ports, such as LAN5, are cables.
-		slot, ok := strings.CutPrefix(lease["PhyPortName"], "SSID")
-		if !ok {
-			continue
-		}
-		ap := status.find("OBJ_WLANAP_ID", instPrefix+"AP"+slot)
-		clients = append(clients, WiFiClient{
-			Name:       lease["HostName"],
-			IP:         lease["IPAddr"],
-			MAC:        lease["MACAddr"],
-			PrivateMAC: privateMAC(lease["MACAddr"]),
-			WiFiID:     "AP" + slot,
-			SSID:       ap["ESSID"],
-			Band:       status.find("OBJ_WLANSETTING_ID", ap["WLANViewName"])["Band"],
-			Lease:      left,
-		})
 	}
 	return clients, nil
 }
@@ -140,25 +128,4 @@ func (c *Client) wifiClients(ctx context.Context) ([]WiFiClient, objects, error)
 		})
 	}
 	return clients, status, nil
-}
-
-// privateMAC checks the bit that marks an address as not assigned by a
-// manufacturer.
-func privateMAC(mac string) bool {
-	address, err := net.ParseMAC(mac)
-	return err == nil && address[0]&2 != 0
-}
-
-// number reads a numeric field. One bad value shouldn't hide the whole list.
-func (c *Client) number(fields map[string]string, name string) int64 {
-	text := fields[name]
-	if text == "" {
-		return 0
-	}
-	n, err := strconv.ParseInt(text, 10, 64)
-	if err != nil {
-		c.log.Warn("router sent an invalid number, using 0", "instance", fields["_InstID"], "field", name, "value", text)
-		return 0
-	}
-	return n
 }

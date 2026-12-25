@@ -59,10 +59,6 @@ func (a *app) printWiFiClients(clients []f8748q.WiFiClient, all bool) error {
 	var rows [][]string
 	online := 0
 	for _, c := range clients {
-		macType := "factory"
-		if c.PrivateMAC {
-			macType = "private"
-		}
 		var signal, rate, connected string
 		if c.Online {
 			online++
@@ -70,7 +66,7 @@ func (a *app) printWiFiClients(clients []f8748q.WiFiClient, all bool) error {
 			rate = fmt.Sprintf("%d/%d", c.RxRate/1000, c.TxRate/1000)
 			connected = formatSeconds(c.Connected)
 		}
-		row := []string{c.Name, c.IP, c.MAC, macType, c.SSID, c.Band, c.Mode, signal, rate, connected}
+		row := []string{c.Name, c.IP, c.MAC, macType(c.PrivateMAC), c.SSID, c.Band, c.Mode, signal, rate, connected}
 		if all {
 			row = append(row, formatLease(c.Lease))
 		}
@@ -79,22 +75,7 @@ func (a *app) printWiFiClients(clients []f8748q.WiFiClient, all bool) error {
 	if err := printTable(a.out, header, rows); err != nil {
 		return err
 	}
-	total := fmt.Sprintf("%d connected", online)
-	if all {
-		total += fmt.Sprintf(", %d not connected", len(clients)-online)
-	}
-	_, err := fmt.Fprintln(a.out, "\n"+total)
-	return err
-}
-
-func formatLease(seconds *int64) string {
-	switch {
-	case seconds == nil:
-		return ""
-	case *seconds < 0:
-		return "never ends"
-	}
-	return formatSeconds(*seconds)
+	return a.printTotal(online, len(clients), all)
 }
 
 type networkCount struct {

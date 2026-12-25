@@ -25,16 +25,22 @@ func (d Device) Tested() bool { return slices.Contains(tested, d) }
 
 // Device reads the router's model and versions.
 func (c *Client) Device(ctx context.Context) (Device, error) {
+	device, _, err := c.device(ctx)
+	return device, err
+}
+
+// device also returns the rest of the status page.
+func (c *Client) device(ctx context.Context) (Device, objects, error) {
 	if _, err := c.openPage(ctx, "statusMgr"); err != nil {
-		return Device{}, err
+		return Device{}, nil, err
 	}
-	objs, err := c.read(ctx, "devmgr_statusmgr_lua.lua")
+	status, err := c.read(ctx, "devmgr_statusmgr_lua.lua")
 	if err != nil {
-		return Device{}, err
+		return Device{}, nil, err
 	}
-	info := objs.find("OBJ_DEVINFO_ID", "IGD")
+	info := status.find("OBJ_DEVINFO_ID", "IGD")
 	if info["SoftwareVer"] == "" {
-		return Device{}, errors.New("router did not report its firmware version")
+		return Device{}, nil, errors.New("router did not report its firmware version")
 	}
-	return Device{Model: info["ModelName"], Hardware: info["HardwareVer"], Firmware: info["SoftwareVer"]}, nil
+	return Device{Model: info["ModelName"], Hardware: info["HardwareVer"], Firmware: info["SoftwareVer"]}, status, nil
 }

@@ -26,6 +26,17 @@ type routerClient interface {
 	ListWiFi(context.Context) ([]f8748q.WiFi, error)
 	ListWiFiClients(context.Context) ([]f8748q.WiFiClient, error)
 	ListAllWiFiClients(context.Context) ([]f8748q.WiFiClient, error)
+	ListLANClients(context.Context) ([]f8748q.LANClient, error)
+	ListAllLANClients(context.Context) ([]f8748q.LANClient, error)
+	ListLANPorts(context.Context) ([]f8748q.LANPort, error)
+	ListMACs(context.Context) ([]f8748q.MACEntry, error)
+	ListLeases(context.Context) ([]f8748q.Lease, error)
+	System(context.Context) (f8748q.System, error)
+	ListWAN(context.Context) ([]f8748q.WAN, error)
+	Fibre(context.Context) (f8748q.Fibre, error)
+	VoIP(context.Context) (f8748q.VoIP, error)
+	ListUSBStorage(context.Context) ([]f8748q.USBStorage, error)
+	ListRoutes(context.Context) ([]f8748q.Route, error)
 	UpdateWiFi(context.Context, string, f8748q.WiFiUpdate) error
 	Close() error
 }
@@ -96,7 +107,8 @@ Every command logs in, which ends any open session in the router's web pages.`,
 	root.SetOut(a.out)
 	root.SetErr(a.errOut)
 	a.login.register(root)
-	root.AddCommand(a.authCommand(), a.wifiCommand())
+	root.AddCommand(a.authCommand(), a.wifiCommand(), a.lanCommand(), a.dhcpCommand(), a.systemCommand(),
+		a.wanCommand(), a.voipCommand(), a.usbCommand(), a.routeCommand())
 
 	showHelp := root.HelpFunc()
 	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {

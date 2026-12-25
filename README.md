@@ -37,6 +37,21 @@ zte_F8748Q_cli wifi set AP3 --wifi-password                 # hidden prompt, ask
 echo "secret" | zte_F8748Q_cli wifi set AP3 --wifi-password-stdin
 ```
 
+These only read, and take `--json`:
+
+| Command | Shows |
+|---|---|
+| `lan client list [--all]`, `lan client count` | Wired devices |
+| `lan port list` | Network sockets: link, speed, traffic, errors |
+| `lan mac list` | MAC addresses seen recently, wired and WiFi |
+| `dhcp lease list` | Addresses given to devices, wired and WiFi |
+| `system status` | Versions, load, temperature, uptime |
+| `wan status` | Internet connection |
+| `wan fibre status` | Optical signal and registration |
+| `voip status` | Telephone lines and phones |
+| `usb list` | USB storage. Never tried with a device plugged in |
+| `route list` | Routing table |
+
 ### Router login
 
 The first of these that has a value wins:
@@ -73,10 +88,11 @@ confirm that the router applied them.
 - Each command logs in, which ends any open session in the router's web pages.
 - Band steering may link networks that share a name across bands. This is
   untested, so take care when changing one of them.
-- `wifi client list --all` adds devices that are gone but still have an address
+- `wifi client list --all` and `lan client list --all` add devices that are gone but still have an address
   in the router's DHCP table. They disappear when `LEASE LEFT` runs out.
 - A `private` MAC address was set by software, not assigned by the manufacturer.
   Phones do this for privacy, but so do virtual machines and some repeaters.
+- Devices behind a switch are listed on the port that the switch uses.
 - The traffic counters of WiFi devices probably start again from zero at 4 GiB.
 - With `--json`, link rates are in kbit/s and times in seconds.
 
