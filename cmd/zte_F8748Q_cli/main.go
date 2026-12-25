@@ -53,6 +53,9 @@ type routerClient interface {
 	UpdateWiFi(context.Context, string, f8748q.WiFiUpdate) error
 	UpdateRadio(context.Context, string, f8748q.RadioUpdate) error
 	SwitchRadio(context.Context, string, bool) error
+	SetWiFiAccessMode(ctx context.Context, id, mode string, force bool) error
+	AddWiFiAccessRule(context.Context, string, f8748q.WiFiAccessRule) (f8748q.WiFiAccessRule, error)
+	RemoveWiFiAccessRule(context.Context, string) (f8748q.WiFiAccessRule, error)
 	UpdateWPS(context.Context, string, bool) error
 	AddPortForward(context.Context, f8748q.PortForward) (f8748q.PortForward, error)
 	UpdatePortForward(context.Context, string, f8748q.PortForwardUpdate) (f8748q.PortForward, error)

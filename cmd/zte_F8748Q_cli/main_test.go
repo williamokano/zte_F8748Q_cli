@@ -262,6 +262,8 @@ func TestMistakesDoNotLogIn(t *testing.T) {
 		{"bad channel", full, "", nil, "wifi radio set RD1 --channel 0", "number or auto"},
 		{"bad power", full, "", nil, "wifi radio set RD1 --power 50", "power must be"},
 		{"network instead of radio", full, "", nil, "wifi radio off AP1", "invalid radio ID"},
+		{"bad access mode", full, "", nil, "wifi access set AP3 --mode on", "off, block or allow"},
+		{"bad MAC", full, "", nil, "wifi access add AP3 --name x --mac 1", "MAC must be"},
 		{"no change", full, "", nil, "wifi set AP3", "nothing to change"},
 		{"bad log level", full, "", nil, "wifi list --log-level loud", "invalid log level"},
 		{"unknown domain", full, "", nil, "foo", "unknown command"},
@@ -451,6 +453,15 @@ func TestEndToEnd(t *testing.T) {
 	}
 	if _, err := run("wifi", "radio", "off", "RD1"); err != nil || router.Radios[0]["RadioStatus"] != "0" {
 		t.Errorf("wifi radio off: %v", err)
+	}
+	if out, err := run("wifi", "access", "add", "AP1", "--name", "tablet", "--mac", "02:00:00:00:00:aa"); err != nil || out != "ACL2 (tablet) added\n" {
+		t.Errorf("wifi access add: %q, %v", out, err)
+	}
+	if out, err := run("wifi", "access", "set", "AP1", "--mode", "allow"); err != nil || out != "AP1 updated\n" || router.AccessModes[0]["ACLPolicy"] != "Allow" {
+		t.Errorf("wifi access set: %q, %v", out, err)
+	}
+	if out, err := run("wifi", "access", "remove", "ACL1"); err != nil || out != "ACL1 (neighbour) removed\n" {
+		t.Errorf("wifi access remove: %q, %v", out, err)
 	}
 	if out, err := run("wifi", "wps", "off", "ap5"); err != nil || out != "AP5 updated\n" || router.WPS[1]["Enable"] != "0" {
 		t.Errorf("wifi wps off: %q, %v", out, err)

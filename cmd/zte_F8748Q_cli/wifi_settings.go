@@ -152,7 +152,97 @@ func (a *app) wifiAccessCommand() *cobra.Command {
 				}
 			}
 			return printTable(a.out, []string{"WIFI ID", "SSID", "MODE", "RULE", "NAME", "MAC"}, rows)
-		}))
+		}),
+		a.wifiAccessSetCommand(), a.wifiAccessAddCommand(), a.wifiAccessRemoveCommand())
+}
+
+func (a *app) wifiAccessSetCommand() *cobra.Command {
+	var (
+		mode  string
+		force bool
+	)
+	cmd := &cobra.Command{
+		Use:   "set ID",
+		Short: "Choose what the rules of a network do",
+		Long: `Choose what the rules of a network do:
+  off    ignore them, so every device can join
+  block  refuse the listed devices
+  allow  refuse all devices that are not listed`,
+		Example: "  " + appName + " wifi access set AP3 --mode block",
+		Args:    exactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id, err := f8748q.ParseWiFiID(args[0])
+			if err != nil {
+				return err
+			}
+			if err := f8748q.ValidateAccessMode(mode); err != nil {
+				return err
+			}
+			err = a.session(cmd, func(ctx context.Context, c routerClient) error {
+				return c.SetWiFiAccessMode(ctx, id, mode, force)
+			})
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(a.out, id, "updated")
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&mode, "mode", "", "off, block or allow")
+	cmd.Flags().BoolVar(&force, "force", false, "allow only listed devices, even if that cuts off connected ones")
+	requireFlags(cmd, "mode")
+	return cmd
+}
+
+func (a *app) wifiAccessAddCommand() *cobra.Command {
+	var rule f8748q.WiFiAccessRule
+	cmd := &cobra.Command{
+		Use:     "add ID",
+		Short:   "Add a device to the list of a network",
+		Example: "  " + appName + " wifi access add AP3 --name tablet --mac 00:00:5e:00:53:30",
+		Args:    exactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id, err := f8748q.ParseWiFiID(args[0])
+			if err != nil {
+				return err
+			}
+			if err := rule.Validate(); err != nil {
+				return err
+			}
+			return a.changeAccessRule(cmd, "added", func(ctx context.Context, c routerClient) (f8748q.WiFiAccessRule, error) {
+				return c.AddWiFiAccessRule(ctx, id, rule)
+			})
+		},
+	}
+	cmd.Flags().StringVar(&rule.Name, "name", "", "name of the rule")
+	cmd.Flags().StringVar(&rule.MAC, "mac", "", "MAC address of the device")
+	requireFlags(cmd, "name", "mac")
+	return cmd
+}
+
+func (a *app) wifiAccessRemoveCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "remove RULE",
+		Short: "Remove a device from the list of a network",
+		Args:  exactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.changeAccessRule(cmd, "removed", func(ctx context.Context, c routerClient) (f8748q.WiFiAccessRule, error) {
+				return c.RemoveWiFiAccessRule(ctx, args[0])
+			})
+		},
+	}
+}
+
+func (a *app) changeAccessRule(cmd *cobra.Command, done string, change func(context.Context, routerClient) (f8748q.WiFiAccessRule, error)) error {
+	return changeItem(a, cmd, done, change, func(r f8748q.WiFiAccessRule) (string, string) { return r.ID, r.Name })
+}
+
+func requireFlags(cmd *cobra.Command, names ...string) {
+	for _, name := range names {
+		if err := cmd.MarkFlagRequired(name); err != nil {
+			panic(err) // only if the flag doesn't exist
+		}
+	}
 }
 
 func (a *app) wifiMeshCommand() *cobra.Command {

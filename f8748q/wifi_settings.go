@@ -109,8 +109,7 @@ type WiFiAccessRule struct {
 	MAC  string `json:"mac"`
 }
 
-// ListWiFiAccess returns the access list of every network. The field names of
-// the rules come from the router's page: this was never tried with a rule.
+// ListWiFiAccess returns the access list of every network.
 func (c *Client) ListWiFiAccess(ctx context.Context) ([]WiFiAccess, error) {
 	if _, err := c.openPage(ctx, wifiPage); err != nil {
 		return nil, err
@@ -119,28 +118,24 @@ func (c *Client) ListWiFiAccess(ctx context.Context) ([]WiFiAccess, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := c.openPage(ctx, "wlanAdvanced"); err != nil {
+	if _, err := c.openPage(ctx, accessPage); err != nil {
 		return nil, err
 	}
-	policies, err := c.read(ctx, "wlan_macfilteraclpolicy_lua.lua")
+	policies, err := c.read(ctx, accessModeEndpoint)
 	if err != nil {
 		return nil, err
 	}
-	rules, err := c.readPage(ctx, "wlanAdvanced", "wlan_macfilterrule_lua.lua")
+	rules, err := c.readPage(ctx, accessPage, accessRuleEndpoint)
 	if err != nil {
 		return nil, err
 	}
-	modes := map[string]string{"Disabled": "off", "Ban": "block", "Allow": "allow"}
 	list := []WiFiAccess{}
 	for _, p := range policies["OBJ_WLANAP_ID"] {
 		access := WiFiAccess{
 			WiFiID: strings.TrimPrefix(p["_InstID"], instPrefix),
 			SSID:   config.find("OBJ_WLANAP_ID", p["_InstID"])["ESSID"],
-			Mode:   p["ACLPolicy"],
+			Mode:   accessModeName(p["ACLPolicy"]),
 			Rules:  []WiFiAccessRule{},
-		}
-		if mode, ok := modes[access.Mode]; ok {
-			access.Mode = mode
 		}
 		for _, r := range rules["OBJ_ACLCFG_ID"] {
 			if r["Interface"] == p["_InstID"] {

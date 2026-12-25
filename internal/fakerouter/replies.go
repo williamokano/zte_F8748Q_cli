@@ -52,12 +52,6 @@ var replies = map[string]map[string][]map[string]string{
 	"route_routetableipv6_lua.lua": {"OBJ_ROUTETABLE6_ID": {
 		{"DestIP": "fe80::", "PrefixLen": "64", "GWIP": "::", "Interface": "LAN"},
 	}},
-	"wlan_macfilteraclpolicy_lua.lua": {"OBJ_WLANAP_ID": {
-		{"_InstID": "DEV.WIFI.AP1", "ACLPolicy": "Disabled"}, {"_InstID": "DEV.WIFI.AP3", "ACLPolicy": "Ban"},
-	}},
-	"wlan_macfilterrule_lua.lua": {"OBJ_ACLCFG_ID": {
-		{"_InstID": "DEV.WIFI.ACL1", "Name": "neighbour", "Interface": "DEV.WIFI.AP3", "MACAddress": "00:00:5e:00:53:50"},
-	}},
 	"Localnet_NetSphere_Mode_lua.lua": {
 		"OBJ_NETSPHERE_MAP_ID": {{"_InstID": "IGD", "Enable": "1", "Mode": "Master"}},
 		"OBJ_MULTIAP_ROAM_ID":  {{"EnLegacyStaRoam": "0", "RoamRssiLmt24G": "-60", "RoamRssiLmt5G": "-70", "RoamRssiLmt6G": "-70"}},

@@ -54,6 +54,8 @@ type Router struct {
 	DHCP         map[string]string
 	WPS          []map[string]string
 	Radios       []map[string]string
+	AccessModes  []map[string]string
+	AccessRules  []map[string]string
 	// OnDHCPWrite runs after a change of DHCP and returns the error ID to reply with,
 	// if any.
 	OnDHCPWrite func() string
@@ -114,6 +116,12 @@ func New(t *testing.T) (*Router, string) {
 			"_InstID": "IGD", "ServerEnable": "1", "IPAddr": "192.0.2.1", "SubMask": "255.255.255.0", "SubnetMask": "255.255.255.0",
 			"MinAddress": "192.0.2.2", "MaxAddress": "192.0.2.254", "LeaseTime": "86400", "DnsServerSource": "0",
 			"DNSServer1": "192.0.2.1", "DNSServer2": "0.0.0.0", "DomainName": "home",
+		},
+		AccessModes: []map[string]string{
+			{"_InstID": "DEV.WIFI.AP1", "ACLPolicy": "Disabled"}, {"_InstID": "DEV.WIFI.AP3", "ACLPolicy": "Ban"},
+		},
+		AccessRules: []map[string]string{
+			{"_InstID": "DEV.ACL1", "Name": "neighbour", "Interface": "DEV.WIFI.AP3", "MACAddress": "00:00:5e:00:53:50"},
 		},
 		Radios: []map[string]string{
 			radio(1, "2.4GHz", "b,g,n,ax,be", "20MHz", "1", "1"),
@@ -210,10 +218,14 @@ func (r *Router) read(w io.Writer, tag string) {
 		objs["OBJ_POWERONTIME_ID"] = []map[string]string{{"_InstID": "IGD", "PowerOnTime": "90061"}}
 	case "wlan_client_stat_lua.lua":
 		objs["OBJ_WLAN_AD_ID"] = r.Stations
-	case portForwards, reservations, dnsHosts:
+	case portForwards, reservations, dnsHosts, accessRules:
 		if !r.Empty {
 			object, list, _ := r.list(tag)
 			objs[object] = *list
+		}
+	case accessModes:
+		if !r.Empty {
+			objs["OBJ_WLANAP_ID"] = r.AccessModes
 		}
 	case wps:
 		if !r.Empty {
@@ -283,6 +295,17 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 				radio["RadioStatus"] = form.Get("RadioStatus_" + n)
 			}
 		}
+	case tag == accessModes:
+		if form.Get("_InstNum") != strconv.Itoa(len(r.AccessModes)) {
+			r.t.Errorf("bad number of networks in %q", body)
+		}
+		for i, ap := range r.AccessModes {
+			if n := strconv.Itoa(i); form.Get("_InstID_"+n) != ap["_InstID"] {
+				r.t.Errorf("network %d is wrong in %q", i, body)
+			} else {
+				ap["ACLPolicy"] = form.Get("ACLPolicy_" + n)
+			}
+		}
 	case tag == wps:
 		if form.Get("_InstID") != "-1" || form.Get("WPSChoose") != map[string]string{"0": "Disabled", "1": "PBC"}[form.Get("Enable")] {
 			r.t.Errorf("bad WPS change %q", body)
@@ -339,6 +362,8 @@ const (
 	portForwards = "firewall_portforwarding_lua.lua"
 	reservations = "Localnet_LanMgrIpv4_DHCPStaticRule_lua.lua"
 	dnsHosts     = "dns_hostname_lua.lua"
+	accessModes  = "wlan_macfilteraclpolicy_lua.lua"
+	accessRules  = "wlan_macfilterrule_lua.lua"
 	wps          = "wlan_wps_lua.lua"
 	dhcp         = "Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua"
 )
@@ -353,6 +378,8 @@ func (r *Router) list(tag string) (object string, entries *[]map[string]string, 
 		return "OBJ_DHCPBIND_ID", &r.Reservations, "DEV.V4DP.Sr.Pl1.Bd"
 	case dnsHosts:
 		return "ALLDNSHOST", &r.DNSHosts, "IGD.DNSHL"
+	case accessRules:
+		return "OBJ_ACLCFG_ID", &r.AccessRules, "DEV.ACL"
 	}
 	return "", nil, ""
 }

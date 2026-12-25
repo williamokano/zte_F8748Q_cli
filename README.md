@@ -41,6 +41,9 @@ zte_F8748Q_cli wifi radio set RD1 --channel 6 --width 20 --power 80
 zte_F8748Q_cli wifi radio set RD1 --channel auto
 zte_F8748Q_cli wifi radio off RD3
 zte_F8748Q_cli wifi wps off AP1
+zte_F8748Q_cli wifi access add AP3 --name tablet --mac 00:00:5e:00:53:30
+zte_F8748Q_cli wifi access set AP3 --mode block
+zte_F8748Q_cli wifi access remove ACL1
 zte_F8748Q_cli port-forward add --name web --external-port 8443 --target 192.168.1.30 --internal-port 443
 zte_F8748Q_cli port-forward set PtMapping1 --name "New name"
 zte_F8748Q_cli port-forward set PtMapping1 --enabled=false
@@ -73,7 +76,7 @@ These only read, and take `--json`:
 | `port-forward list` | Ports opened to the internet |
 | `dns host list` | Names in the local network |
 | `wifi radio list` | Channel, width, standard and power of each band |
-| `wifi access list` | Devices allowed or blocked per network. Never tried with a rule |
+| `wifi access list` | Devices allowed or blocked per network |
 | `wifi mesh show`, `wifi mlo show`, `wifi wps show` | Mesh, MLO and WPS |
 | `firewall show` | Firewall level and DoS protection |
 | `firewall filter list` | IP, MAC and URL filters. Never tried with a rule |
@@ -145,6 +148,21 @@ whatever the channel. The country and the standard can't be changed.
 WPS lets a device join without the password after someone presses the button on the
 router. `wifi wps show` lists the networks that have it. `wifi wps on` and `off` don't
 start pairing. 6 GHz networks have no WPS.
+
+### WiFi access
+
+Every network has its own list of devices and a mode: `off` ignores the list, `block`
+refuses the listed devices, and `allow` refuses all others. Get the rule IDs from
+`wifi access list`. A rule can't be changed, only removed and added again. If `add`
+fails, list the rules before trying again, because the rule may have been added.
+
+To prevent locking everyone out, `allow` needs at least one rule, and the last rule can't
+be removed while it is on. It also refuses to cut off devices that are connected now,
+unless you add `--force`. Devices that are not connected at that moment are not checked.
+
+This doesn't stop an attacker, because a MAC address is easy to copy. Phones often use a
+different, private MAC address for each network and may change it, so use the one that
+`wifi client list` shows.
 
 ### Port forwarding
 
