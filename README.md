@@ -37,6 +37,7 @@ zte_F8748Q_cli wifi set AP3 --wifi-password                 # hidden prompt, ask
 echo "secret" | zte_F8748Q_cli wifi set AP3 --wifi-password-stdin
 zte_F8748Q_cli wifi set AP3 --hidden --isolated --max-clients 10
 zte_F8748Q_cli wifi set AP3 --security wpa2+wpa3            # keeps the password
+zte_F8748Q_cli wifi wps off AP1
 zte_F8748Q_cli port-forward add --name web --external-port 8443 --target 192.168.1.30 --internal-port 443
 zte_F8748Q_cli port-forward set PtMapping1 --name "New name"
 zte_F8748Q_cli port-forward set PtMapping1 --enabled=false
@@ -123,6 +124,12 @@ The router's web pages have no switch for band steering. Without it, the router 
 longer move devices to the best band, and each network would have its own name and
 password. The mesh page has related settings, but nobody has tested whether they turn it
 off, and turning mesh on or off restarts the router.
+
+### WPS
+
+WPS lets a device join without the password after someone presses the button on the
+router. `wifi wps show` lists the networks that have it. `wifi wps on` and `off` don't
+start pairing. 6 GHz networks have no WPS.
 
 ### Port forwarding
 

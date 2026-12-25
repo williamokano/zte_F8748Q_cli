@@ -439,6 +439,9 @@ func TestEndToEnd(t *testing.T) {
 	if out, err := run("wifi", "client", "list", "--json"); err != nil || !strings.Contains(out, `"name": "phone"`) {
 		t.Errorf("wifi client list: %q, %v", out, err)
 	}
+	if out, err := run("wifi", "wps", "off", "ap5"); err != nil || out != "AP5 updated\n" || router.WPS[1]["Enable"] != "0" {
+		t.Errorf("wifi wps off: %q, %v", out, err)
+	}
 	out, err := run("wifi", "list", "--json")
 	if err != nil {
 		t.Fatal(err)

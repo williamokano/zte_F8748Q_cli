@@ -52,11 +52,6 @@ var replies = map[string]map[string][]map[string]string{
 	"route_routetableipv6_lua.lua": {"OBJ_ROUTETABLE6_ID": {
 		{"DestIP": "fe80::", "PrefixLen": "64", "GWIP": "::", "Interface": "LAN"},
 	}},
-	"wlan_wps_lua.lua": {"OBJ_WPS_ID": {
-		{"_InstID": "DEV.WIFI.AP1.WPS", "Enable": "0", "WPSMode": "1"},
-		{"_InstID": "DEV.WIFI.AP5.WPS", "Enable": "1", "WPSMode": "0", "WpsPIN": "secret"},
-		{"_InstID": "DEV.WIFI.AP5.WPS", "Enable": "1", "WPSMode": "0", "WpsPIN": "secret"}, // for 6 GHz, the router repeats 5 GHz
-	}},
 	"wlan_macfilteraclpolicy_lua.lua": {"OBJ_WLANAP_ID": {
 		{"_InstID": "DEV.WIFI.AP1", "ACLPolicy": "Disabled"}, {"_InstID": "DEV.WIFI.AP3", "ACLPolicy": "Ban"},
 	}},

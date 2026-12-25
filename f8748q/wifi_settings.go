@@ -71,10 +71,10 @@ type WPS struct {
 
 // ListWPS returns the networks that support WPS. It leaves out the PIN.
 func (c *Client) ListWPS(ctx context.Context) ([]WPS, error) {
-	if _, err := c.openPage(ctx, "wps"); err != nil {
+	if _, err := c.openPage(ctx, wpsPage); err != nil {
 		return nil, err
 	}
-	data, err := c.read(ctx, "wlan_wps_lua.lua")
+	data, err := c.read(ctx, wpsEndpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func (c *Client) ListWPS(ctx context.Context) ([]WPS, error) {
 		list = append(list, WPS{
 			WiFiID:  id,
 			Enabled: w["Enable"] == "1",
-			Mode:    meaning(w["WPSMode"], "button", "pin"),
+			Mode:    meaning(w["WPSMode"], wpsModes...),
 		})
 	}
 	return list, nil

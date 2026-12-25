@@ -51,6 +51,7 @@ type routerClient interface {
 	DMZ(context.Context) (f8748q.DMZ, error)
 	UPnP(context.Context) (f8748q.Switch, error)
 	UpdateWiFi(context.Context, string, f8748q.WiFiUpdate) error
+	UpdateWPS(context.Context, string, bool) error
 	AddPortForward(context.Context, f8748q.PortForward) (f8748q.PortForward, error)
 	UpdatePortForward(context.Context, string, f8748q.PortForwardUpdate) (f8748q.PortForward, error)
 	RemovePortForward(context.Context, string) (f8748q.PortForward, error)

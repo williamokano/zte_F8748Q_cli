@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 
@@ -35,7 +36,30 @@ func (a *app) wifiWPSCommand() *cobra.Command {
 				rows = append(rows, []string{w.WiFiID, onOff(w.Enabled), w.Mode})
 			}
 			return printTable(a.out, []string{"WIFI ID", "STATUS", "MODE"}, rows)
-		}))
+		}),
+		a.wifiWPSSwitchCommand("on", true), a.wifiWPSSwitchCommand("off", false))
+}
+
+func (a *app) wifiWPSSwitchCommand(name string, enabled bool) *cobra.Command {
+	return &cobra.Command{
+		Use:   name + " ID",
+		Short: "Turn WPS " + name + " for a network",
+		Args:  exactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id, err := f8748q.ParseWiFiID(args[0])
+			if err != nil {
+				return err
+			}
+			err = a.session(cmd, func(ctx context.Context, c routerClient) error {
+				return c.UpdateWPS(ctx, id, enabled)
+			})
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(a.out, id, "updated")
+			return err
+		},
+	}
 }
 
 func (a *app) wifiAccessCommand() *cobra.Command {

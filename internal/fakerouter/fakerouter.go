@@ -52,6 +52,7 @@ type Router struct {
 	Reservations []map[string]string
 	DNSHosts     []map[string]string
 	DHCP         map[string]string
+	WPS          []map[string]string
 	// OnDHCPWrite runs after a change of DHCP and returns the error ID to reply with,
 	// if any.
 	OnDHCPWrite func() string
@@ -104,6 +105,11 @@ func New(t *testing.T) (*Router, string) {
 			"_InstID": "IGD", "ServerEnable": "1", "IPAddr": "192.0.2.1", "SubMask": "255.255.255.0", "SubnetMask": "255.255.255.0",
 			"MinAddress": "192.0.2.2", "MaxAddress": "192.0.2.254", "LeaseTime": "86400", "DnsServerSource": "0",
 			"DNSServer1": "192.0.2.1", "DNSServer2": "0.0.0.0", "DomainName": "home",
+		},
+		WPS: []map[string]string{
+			{"_InstID": "DEV.WIFI.AP1.WPS", "Enable": "0", "WPSMode": "1"},
+			{"_InstID": "DEV.WIFI.AP5.WPS", "Enable": "1", "WPSMode": "0", "WpsPIN": "secret"},
+			{"_InstID": "DEV.WIFI.AP5.WPS", "Enable": "1", "WPSMode": "0", "WpsPIN": "secret"}, // for 6 GHz, the router repeats 5 GHz
 		},
 		Passwords: map[string]string{"AP1": "home-pass-1", "AP3": "guest & pass+1", "AP5": "home-pass-1", "AP9": "home-pass-1"},
 	}
@@ -197,6 +203,10 @@ func (r *Router) read(w io.Writer, tag string) {
 			object, list, _ := r.list(tag)
 			objs[object] = *list
 		}
+	case wps:
+		if !r.Empty {
+			objs["OBJ_WPS_ID"] = r.WPS
+		}
 	case dhcp:
 		if !r.Empty {
 			objs["OBJ_Br0AndDhcpsHosCfg_ID"] = []map[string]string{r.DHCP}
@@ -251,6 +261,15 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 		return
 	case isList:
 		r.writeList(list, prefix, form)
+	case tag == wps:
+		if form.Get("_InstID") != "-1" || form.Get("WPSChoose") != map[string]string{"0": "Disabled", "1": "PBC"}[form.Get("Enable")] {
+			r.t.Errorf("bad WPS change %q", body)
+		}
+		for _, w := range r.WPS {
+			if w["_InstID"] == form.Get("SSID_InstID") {
+				w["Enable"], w["WPSMode"] = form.Get("Enable"), form.Get("WPSMode")
+			}
+		}
 	case tag == dhcp:
 		r.writeDHCP(form)
 		if r.OnDHCPWrite != nil {
@@ -298,6 +317,7 @@ const (
 	portForwards = "firewall_portforwarding_lua.lua"
 	reservations = "Localnet_LanMgrIpv4_DHCPStaticRule_lua.lua"
 	dnsHosts     = "dns_hostname_lua.lua"
+	wps          = "wlan_wps_lua.lua"
 	dhcp         = "Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua"
 )
 
