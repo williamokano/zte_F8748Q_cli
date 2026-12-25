@@ -52,4 +52,52 @@ var replies = map[string]map[string][]map[string]string{
 	"route_routetableipv6_lua.lua": {"OBJ_ROUTETABLE6_ID": {
 		{"DestIP": "fe80::", "PrefixLen": "64", "GWIP": "::", "Interface": "LAN"},
 	}},
+	"Localnet_LanMgrIpv4_DHCPStaticRule_lua.lua": {"OBJ_DHCPBIND_ID": {
+		{"_InstID": "DEV.V4DP.Sr.Pl1.Bd1", "Name": "nas", "MACAddr": "00:00:5e:00:53:30", "IPAddr": "192.0.2.30"},
+	}},
+	"Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua": {"OBJ_Br0AndDhcpsHosCfg_ID": {{
+		"_InstID": "IGD", "ServerEnable": "1", "IPAddr": "192.0.2.1", "SubnetMask": "255.255.255.0", "MinAddress": "192.0.2.2",
+		"MaxAddress": "192.0.2.254", "LeaseTime": "86400", "DNSServer1": "192.0.2.1", "DNSServer2": "0.0.0.0", "DomainName": "home",
+	}}},
+	"firewall_portforwarding_lua.lua": {"OBJ_FWPM_ID": {
+		{"_InstID": "DEV.NAT.PtMapping1", "Alias": "web", "Enable": "1", "Protocol": "TCP", "ExternalPort": "8443", "ExternalPortEndRange": "8443",
+			"InternalClient": "192.0.2.30", "InternalPort": "443", "InternalPortEndRange": "443", "RemoteHost": "0.0.0.0", "RemoteHostEndRange": "0.0.0.0"},
+		{"_InstID": "DEV.NAT.PtMapping2", "Alias": "game", "Enable": "0", "Protocol": "BOTH", "ExternalPort": "7000", "ExternalPortEndRange": "7010",
+			"InternalClient": "192.0.2.31", "InternalPort": "7000", "InternalPortEndRange": "7010", "RemoteHost": "203.0.113.5", "RemoteHostEndRange": "203.0.113.9"},
+	}},
+	"dns_hostname_lua.lua": {"OBJ_DNSHOST_ID": {{"_InstID": "DEV.DNS.Host1", "HostName": "nas", "IPAddress": "192.0.2.30"}}},
+	"wlan_wps_lua.lua": {"OBJ_WPS_ID": {
+		{"_InstID": "DEV.WIFI.AP1.WPS", "Enable": "0", "WPSMode": "1"},
+		{"_InstID": "DEV.WIFI.AP5.WPS", "Enable": "1", "WPSMode": "0", "WpsPIN": "secret"},
+		{"_InstID": "DEV.WIFI.AP5.WPS", "Enable": "1", "WPSMode": "0", "WpsPIN": "secret"}, // for 6 GHz, the router repeats 5 GHz
+	}},
+	"wlan_macfilteraclpolicy_lua.lua": {"OBJ_WLANAP_ID": {
+		{"_InstID": "DEV.WIFI.AP1", "ACLPolicy": "Disabled"}, {"_InstID": "DEV.WIFI.AP3", "ACLPolicy": "Ban"},
+	}},
+	"wlan_macfilterrule_lua.lua": {"OBJ_ACLCFG_ID": {
+		{"_InstID": "DEV.WIFI.ACL1", "Name": "neighbour", "Interface": "DEV.WIFI.AP3", "MACAddress": "00:00:5e:00:53:50"},
+	}},
+	"Localnet_NetSphere_Mode_lua.lua": {
+		"OBJ_NETSPHERE_MAP_ID": {{"_InstID": "IGD", "Enable": "1", "Mode": "Master"}},
+		"OBJ_MULTIAP_ROAM_ID":  {{"EnLegacyStaRoam": "0", "RoamRssiLmt24G": "-60", "RoamRssiLmt5G": "-70", "RoamRssiLmt6G": "-70"}},
+		"OBJ_MAP_MASTER_ID":    {{"_InstID": "IGD", "En11rSteer": "0", "EnDevSteer": "1"}},
+	},
+	"firewall_config_lua.lua":       {"OBJ_FWLEVEL_ID": {{"_InstID": "IGD", "Enable": "1", "Level": "Middle"}}},
+	"firewall_dos_lua.lua":          {"OBJ_FWDOS_ID": {{"_InstID": "IGD", "Enable": "1", "Threshold": "100"}}},
+	"firewall_filterglobal_lua.lua": {"OBJ_FWBASE_ID": {{"MacFilterEnable": "1", "MacFilterTarget": "Permit", "UrlFilterEnable": "0", "UrlFilterTarget": "0"}}},
+	"firewall_ipfilter_lua.lua": {"OBJ_FWIP_ID": {
+		{"_InstID": "DEV.FW.IP1", "Name": "printer", "Enable": "1", "FilterTarget": "Discard", "Protocol": "6", "SourceIP": "192.0.2.40", "SourceIPMask": "32", "DestIP": "::"},
+	}},
+	"firewall_macfilterv3_lua.lua": {"OBJ_MACFILTER_ID": {
+		{"_InstID": "DEV.FW.MAC1", "Name": "tv", "SrcMacAddr": "00:00:5e:00:53:60", "DstMacAddr": "00:00:00:00:00:00"},
+	}},
+	"firewall_urlfilter_m.lua": {"OBJ_FWURL_ID": {{"_InstID": "DEV.FW.URL1", "Name": "ads", "Url": "ads.example"}}},
+	"firewall_dmz_lua.lua":     {"OBJ_FWDMZ_ID": {{"_InstID": "IGD.FWDMZ.FWDMZ1", "Enable": "0", "InternalClient": ""}}},
+	"upnp_upnp_lua.lua":        {"OBJ_UPNPCONFIG_ID": {{"_InstID": "IGD", "EnableUPnPIGD": "1"}}},
+}
+
+// encrypted lists the fields that an endpoint encrypts, which it also names in
+// its reply.
+var encrypted = map[string][]string{
+	"Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua": {"IPAddr", "MinAddress", "MaxAddress", "DNSServer1", "DNSServer2"},
 }

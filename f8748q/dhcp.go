@@ -44,3 +44,61 @@ func (c *Client) ListLeases(ctx context.Context) ([]Lease, error) {
 	}
 	return leases, nil
 }
+
+// Reservation gives a device the same address every time.
+type Reservation struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	MAC  string `json:"mac"`
+	IP   string `json:"ip"`
+}
+
+// ListReservations returns the fixed addresses.
+func (c *Client) ListReservations(ctx context.Context) ([]Reservation, error) {
+	if _, err := c.openPage(ctx, "lanMgrIpv4"); err != nil {
+		return nil, err
+	}
+	data, err := c.read(ctx, "Localnet_LanMgrIpv4_DHCPStaticRule_lua.lua")
+	if err != nil {
+		return nil, err
+	}
+	list := []Reservation{}
+	for _, r := range data["OBJ_DHCPBIND_ID"] {
+		list = append(list, Reservation{ID: lastPart(r["_InstID"]), Name: r["Name"], MAC: r["MACAddr"], IP: r["IPAddr"]})
+	}
+	return list, nil
+}
+
+// DHCP holds the settings of the router's DHCP server.
+type DHCP struct {
+	Enabled  bool     `json:"enabled"`
+	RouterIP string   `json:"router_ip"`
+	Netmask  string   `json:"netmask"`
+	First    string   `json:"first_ip"`
+	Last     string   `json:"last_ip"`
+	Lease    int64    `json:"lease_seconds"`
+	DNS      []string `json:"dns"`
+	Domain   string   `json:"domain"`
+}
+
+// DHCP reads the settings of the DHCP server.
+func (c *Client) DHCP(ctx context.Context) (DHCP, error) {
+	data, err := c.readPage(ctx, "lanMgrIpv4", "Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua")
+	if err != nil {
+		return DHCP{}, err
+	}
+	server, err := one(data, "OBJ_Br0AndDhcpsHosCfg_ID")
+	if err != nil {
+		return DHCP{}, err
+	}
+	return DHCP{
+		Enabled:  server["ServerEnable"] == "1",
+		RouterIP: server["IPAddr"],
+		Netmask:  server["SubnetMask"],
+		First:    server["MinAddress"],
+		Last:     server["MaxAddress"],
+		Lease:    c.number(server, "LeaseTime"),
+		DNS:      addresses(server["DNSServer1"], server["DNSServer2"]),
+		Domain:   server["DomainName"],
+	}, nil
+}

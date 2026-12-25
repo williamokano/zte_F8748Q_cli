@@ -183,7 +183,8 @@ func (c *Client) openPage(ctx context.Context, view string) (string, error) {
 	return string(token), err
 }
 
-// read returns the objects of a data endpoint. Its page must be open.
+// read returns the objects of a data endpoint. Its page must be open. Fields
+// that the router encrypts stay encrypted, see readPage.
 func (c *Client) read(ctx context.Context, tag string, extra ...field) (objects, error) {
 	reply, err := c.get(ctx, "menuData", tag, extra...)
 	if err != nil {
@@ -195,6 +196,37 @@ func (c *Client) read(ctx context.Context, tag string, extra ...field) (objects,
 	}
 	for name, instances := range objs {
 		c.log.Debug("read object", "endpoint", tag, "object", name, "instances", len(instances))
+	}
+	return objs, nil
+}
+
+// readPage opens a page and returns the objects of one of its endpoints, with
+// the fields decrypted that the reply says are encrypted.
+func (c *Client) readPage(ctx context.Context, view, tag string) (objects, error) {
+	token, err := c.openPage(ctx, view)
+	if err != nil {
+		return nil, err
+	}
+	reply, err := c.get(ctx, "menuData", tag)
+	if err != nil {
+		return nil, err
+	}
+	objs, encrypted, err := parseReply(reply)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", tag, err)
+	}
+	for object, names := range encrypted {
+		c.log.Debug("decrypting", "endpoint", tag, "object", object, "fields", names)
+		for _, instance := range objs[object] {
+			for _, name := range names {
+				if instance[name] == "" {
+					continue
+				}
+				if instance[name], err = decryptSecret(instance[name], token); err != nil {
+					return nil, fmt.Errorf("read %s, field %s: %w", tag, name, err)
+				}
+			}
+		}
 	}
 	return objs, nil
 }

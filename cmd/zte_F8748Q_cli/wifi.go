@@ -14,7 +14,8 @@ import (
 func (a *app) wifiCommand() *cobra.Command {
 	return groupCommand("wifi", "List and change WiFi networks",
 		a.wifiListCommand(), a.wifiSwitchCommand("on", true), a.wifiSwitchCommand("off", false), a.wifiSetCommand(),
-		a.wifiClientCommand())
+		a.wifiClientCommand(), a.wifiRadioCommand(), a.wifiAccessCommand(), a.wifiMeshCommand(),
+		a.wifiMLOCommand(), a.wifiWPSCommand())
 }
 
 func (a *app) wifiListCommand() *cobra.Command {

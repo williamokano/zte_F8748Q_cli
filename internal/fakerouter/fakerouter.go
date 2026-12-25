@@ -133,9 +133,10 @@ func (r *Router) read(w io.Writer, tag string) {
 		}
 	case "wlan_wlanbasicadconf_lua.lua":
 		objs["OBJ_WLANSETTING_ID"] = []map[string]string{
-			{"_InstID": "DEV.WIFI.RD1", "Band": "2.4GHz", "Standard": "b,g,n,ax,be", "BandWidth": "20MHz", "AutoChannelEnabled": "1"},
-			{"_InstID": "DEV.WIFI.RD2", "Band": "5GHz", "Standard": "a,n,ac,ax,be", "BandWidth": "160MHz", "AutoChannelEnabled": "0"},
+			{"_InstID": "DEV.WIFI.RD1", "Band": "2.4GHz", "Standard": "b,g,n,ax,be", "BandWidth": "20MHz", "AutoChannelEnabled": "1", "RadioStatus": "1", "TxPower": "100%", "CountryCode": "DEI"},
+			{"_InstID": "DEV.WIFI.RD2", "Band": "5GHz", "Standard": "a,n,ac,ax,be", "BandWidth": "160MHz", "AutoChannelEnabled": "0", "RadioStatus": "0"},
 		}
+		objs["OBJ_WLANMLO_ID"] = []map[string]string{{"_InstID": "IGD", "MloEnable": "0"}}
 	case "wlan_wlanstatus_lua.lua":
 		objs["OBJ_WLANAP_ID"] = r.APs
 		objs["OBJ_WLANSETTING_ID"] = []map[string]string{
@@ -169,11 +170,17 @@ func (r *Router) read(w io.Writer, tag string) {
 		for _, fields := range instances {
 			io.WriteString(w, "<Instance>")
 			for k, v := range fields {
+				if slices.Contains(encrypted[tag], k) {
+					v = EncryptForPage(v)
+				}
 				fmt.Fprintf(w, "<ParaName>%s</ParaName><ParaValue>%s</ParaValue>", k, html.EscapeString(v))
 			}
 			io.WriteString(w, "</Instance>")
 		}
 		fmt.Fprintf(w, "</%s>", name)
+		if fields := encrypted[tag]; fields != nil {
+			fmt.Fprintf(w, "<encode>%s</encode>", strings.Join(fields, ","))
+		}
 	}
 	io.WriteString(w, "</r>")
 }

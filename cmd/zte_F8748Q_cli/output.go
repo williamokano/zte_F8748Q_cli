@@ -105,3 +105,10 @@ func (a *app) printTotal(online, total int, all bool) error {
 	_, err := fmt.Fprintln(a.out, "\n"+text)
 	return err
 }
+
+func onOff(value bool) string {
+	if value {
+		return "on"
+	}
+	return "off"
+}

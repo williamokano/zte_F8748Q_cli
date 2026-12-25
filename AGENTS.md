@@ -112,6 +112,9 @@ reference: read what a page sends before implementing a write.
   header with the RSA-encrypted SHA-256 of the exact body. Spaces must be sent
   as `%20`, not `+`.
 - The RSA key differs per firmware, so it is read from the login page.
+- A reply names its encrypted fields in an `<encode>` tag after the object. They
+  aren't always secrets: the DHCP settings encrypt addresses. `readPage` decrypts
+  them, `read` does not.
 - Secret fields are AES-encrypted. Values that are read use the page token as
   key, so they look different in every session. Values that are written use a
   random key, sent RSA-encrypted in the `encode` field.

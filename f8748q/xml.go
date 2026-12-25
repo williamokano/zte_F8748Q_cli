@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 type node struct {
@@ -24,13 +25,26 @@ func parseXML(text string) (node, error) {
 }
 
 func parseObjects(text string) (objects, error) {
+	objs, _, err := parseReply(text)
+	return objs, err
+}
+
+// parseReply also returns the names of the encrypted fields of each object.
+func parseReply(text string) (objects, map[string][]string, error) {
 	root, err := parseXML(text)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	encrypted := map[string][]string{}
+	previous := ""
 	status := map[string]string{}
 	objs := objects{}
 	for _, object := range root.Nodes {
+		if object.XMLName.Local == "encode" { // describes the object before it
+			encrypted[previous] = append(encrypted[previous], strings.Split(object.Text, ",")...)
+			continue
+		}
+		previous = object.XMLName.Local
 		status[object.XMLName.Local] = object.Text
 		for _, instance := range object.Nodes {
 			if instance.XMLName.Local != "Instance" {
@@ -50,9 +64,9 @@ func parseObjects(text string) (objects, error) {
 		}
 	}
 	if status["IF_ERRORSTR"] != "SUCC" {
-		return nil, fmt.Errorf("router error %q (parameter %q)", status["IF_ERRORSTR"], status["IF_ERRORPARAM"])
+		return nil, nil, fmt.Errorf("router error %q (parameter %q)", status["IF_ERRORSTR"], status["IF_ERRORPARAM"])
 	}
-	return objs, nil
+	return objs, encrypted, nil
 }
 
 // find returns the instance with the given _InstID, or nil.

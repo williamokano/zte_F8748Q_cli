@@ -1,6 +1,8 @@
 package f8748q
 
 import (
+	"context"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -83,3 +85,21 @@ func privateMAC(mac string) bool {
 
 // lastPart shortens an instance ID, such as DEV.NAT.PtMapping1 to PtMapping1.
 func lastPart(id string) string { return id[strings.LastIndex(id, ".")+1:] }
+
+// one returns the only instance of an object. A missing one is an error,
+// because every setting would otherwise look turned off.
+func one(data objects, name string) (map[string]string, error) {
+	if len(data[name]) == 0 {
+		return nil, fmt.Errorf("router did not return %s", name)
+	}
+	return data[name][0], nil
+}
+
+// setting reads the only instance of an object from a page.
+func (c *Client) setting(ctx context.Context, page, tag, name string) (map[string]string, error) {
+	data, err := c.readPage(ctx, page, tag)
+	if err != nil {
+		return nil, err
+	}
+	return one(data, name)
+}

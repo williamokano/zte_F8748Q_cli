@@ -37,6 +37,19 @@ type routerClient interface {
 	VoIP(context.Context) (f8748q.VoIP, error)
 	ListUSBStorage(context.Context) ([]f8748q.USBStorage, error)
 	ListRoutes(context.Context) ([]f8748q.Route, error)
+	ListReservations(context.Context) ([]f8748q.Reservation, error)
+	DHCP(context.Context) (f8748q.DHCP, error)
+	ListPortForwards(context.Context) ([]f8748q.PortForward, error)
+	ListDNSHosts(context.Context) ([]f8748q.DNSHost, error)
+	ListRadios(context.Context) ([]f8748q.Radio, error)
+	ListWPS(context.Context) ([]f8748q.WPS, error)
+	ListWiFiAccess(context.Context) ([]f8748q.WiFiAccess, error)
+	Mesh(context.Context) (f8748q.Mesh, error)
+	MLO(context.Context) (f8748q.Switch, error)
+	Firewall(context.Context) (f8748q.Firewall, error)
+	Filters(context.Context) (f8748q.Filters, error)
+	DMZ(context.Context) (f8748q.DMZ, error)
+	UPnP(context.Context) (f8748q.Switch, error)
 	UpdateWiFi(context.Context, string, f8748q.WiFiUpdate) error
 	Close() error
 }
@@ -108,7 +121,8 @@ Every command logs in, which ends any open session in the router's web pages.`,
 	root.SetErr(a.errOut)
 	a.login.register(root)
 	root.AddCommand(a.authCommand(), a.wifiCommand(), a.lanCommand(), a.dhcpCommand(), a.systemCommand(),
-		a.wanCommand(), a.voipCommand(), a.usbCommand(), a.routeCommand())
+		a.wanCommand(), a.voipCommand(), a.usbCommand(), a.routeCommand(), a.portForwardCommand(),
+		a.dnsCommand(), a.firewallCommand(), a.dmzCommand(), a.upnpCommand())
 
 	showHelp := root.HelpFunc()
 	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {

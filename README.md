@@ -51,6 +51,16 @@ These only read, and take `--json`:
 | `voip status` | Telephone lines and phones |
 | `usb list` | USB storage. Never tried with a device plugged in |
 | `route list` | Routing table |
+| `dhcp show` | DHCP range, lease time, DNS |
+| `dhcp reservation list` | Fixed addresses |
+| `port-forward list` | Ports opened to the internet |
+| `dns host list` | Local names. Never tried with one configured |
+| `wifi radio list` | Channel, width, standard and power of each band |
+| `wifi access list` | Devices allowed or blocked per network. Never tried with a rule |
+| `wifi mesh show`, `wifi mlo show`, `wifi wps show` | Mesh, MLO and WPS |
+| `firewall show` | Firewall level and DoS protection |
+| `firewall filter list` | IP, MAC and URL filters. Never tried with a rule |
+| `dmz show`, `upnp show` | DMZ and UPnP |
 
 ### Router login
 
