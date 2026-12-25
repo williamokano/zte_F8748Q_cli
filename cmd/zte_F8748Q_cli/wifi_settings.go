@@ -25,7 +25,84 @@ func (a *app) wifiRadioCommand() *cobra.Command {
 				rows = append(rows, []string{r.ID, r.Band, onOff(r.Enabled), channel, r.Width, r.MaxWidth, r.Standard, r.Power, r.Country})
 			}
 			return printTable(a.out, []string{"ID", "BAND", "STATUS", "CHANNEL", "WIDTH", "MAX WIDTH", "STANDARD", "POWER", "COUNTRY"}, rows)
-		}))
+		}),
+		a.wifiRadioSetCommand(), a.wifiRadioSwitchCommand("on", true), a.wifiRadioSwitchCommand("off", false))
+}
+
+func (a *app) wifiRadioSetCommand() *cobra.Command {
+	var (
+		channel, width string
+		power          int
+	)
+	cmd := &cobra.Command{
+		Use:   "set ID",
+		Short: "Change the settings of a band",
+		Long: `Change the settings of a band. This affects all its networks, and disconnects
+their devices for a moment. At 5 GHz, channels 52 to 144 are shared with radar: the
+router must listen first, so the band can stay off for minutes. A width of 160 MHz
+uses some of them too, whatever the channel.`,
+		Example: `  ` + appName + ` wifi radio set RD1 --channel 6 --width 20
+  ` + appName + ` wifi radio set RD2 --channel auto --power 80`,
+		Args: exactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var update f8748q.RadioUpdate
+			for _, f := range []struct {
+				name, text string
+				value      **int
+			}{{"channel", channel, &update.Channel}, {"width", width, &update.Width}} {
+				if !cmd.Flags().Changed(f.name) {
+					continue
+				}
+				n := 0
+				if f.text != "auto" {
+					var err error
+					if n, err = strconv.Atoi(f.text); err != nil || n <= 0 {
+						return fmt.Errorf("%s must be a number or auto", f.name)
+					}
+				}
+				*f.value = &n
+			}
+			if cmd.Flags().Changed("power") {
+				update.Power = &power
+			}
+			if err := update.Validate(); err != nil {
+				return err
+			}
+			return a.changeRadio(cmd, args[0], func(ctx context.Context, c routerClient, id string) error {
+				return c.UpdateRadio(ctx, id, update)
+			})
+		},
+	}
+	cmd.Flags().StringVar(&channel, "channel", "", "channel number, or auto")
+	cmd.Flags().StringVar(&width, "width", "", "20, 40, 80, 160 or 320 MHz, or auto")
+	cmd.Flags().IntVar(&power, "power", 0, "20, 40, 60, 80 or 100 percent")
+	return cmd
+}
+
+func (a *app) wifiRadioSwitchCommand(name string, enabled bool) *cobra.Command {
+	return &cobra.Command{
+		Use:   name + " ID",
+		Short: "Turn a band " + name + ", with all its networks",
+		Args:  exactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.changeRadio(cmd, args[0], func(ctx context.Context, c routerClient, id string) error {
+				return c.SwitchRadio(ctx, id, enabled)
+			})
+		},
+	}
+}
+
+func (a *app) changeRadio(cmd *cobra.Command, id string, change func(context.Context, routerClient, string) error) error {
+	id, err := f8748q.ParseRadioID(id)
+	if err != nil {
+		return err
+	}
+	err = a.session(cmd, func(ctx context.Context, c routerClient) error { return change(ctx, c, id) })
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(a.out, id, "updated")
+	return err
 }
 
 func (a *app) wifiWPSCommand() *cobra.Command {

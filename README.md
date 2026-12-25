@@ -37,6 +37,9 @@ zte_F8748Q_cli wifi set AP3 --wifi-password                 # hidden prompt, ask
 echo "secret" | zte_F8748Q_cli wifi set AP3 --wifi-password-stdin
 zte_F8748Q_cli wifi set AP3 --hidden --isolated --max-clients 10
 zte_F8748Q_cli wifi set AP3 --security wpa2+wpa3            # keeps the password
+zte_F8748Q_cli wifi radio set RD1 --channel 6 --width 20 --power 80
+zte_F8748Q_cli wifi radio set RD1 --channel auto
+zte_F8748Q_cli wifi radio off RD3
 zte_F8748Q_cli wifi wps off AP1
 zte_F8748Q_cli port-forward add --name web --external-port 8443 --target 192.168.1.30 --internal-port 443
 zte_F8748Q_cli port-forward set PtMapping1 --name "New name"
@@ -124,6 +127,18 @@ The router's web pages have no switch for band steering. Without it, the router 
 longer move devices to the best band, and each network would have its own name and
 password. The mesh page has related settings, but nobody has tested whether they turn it
 off, and turning mesh on or off restarts the router.
+
+### Radios
+
+`RD1`, `RD2` and `RD3` are the 2.4, 5 and 6 GHz bands. A change affects all networks of
+the band and disconnects their devices for a moment, so don't turn off the one you are
+using. `wifi radio set` changes only what you give it, and refuses channels that the
+router doesn't list for your country and the width. The width can be 20 or 40, with 80
+and 160 at 5 and 6 GHz, 320 at 6 GHz, or `auto`.
+
+At 5 GHz, channels 52 to 144 are shared with radar. The router must listen before using
+them, so the band can stay off for minutes. A width of 160 uses some of them too,
+whatever the channel. The country and the standard can't be changed.
 
 ### WPS
 

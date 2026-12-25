@@ -32,7 +32,7 @@ func (c *Client) ListRadios(ctx context.Context) ([]Radio, error) {
 	if _, err := c.openPage(ctx, wifiPage); err != nil {
 		return nil, err
 	}
-	config, err := c.read(ctx, "wlan_wlanbasicadconf_lua.lua")
+	config, err := c.read(ctx, radioEndpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -207,6 +207,6 @@ type Switch struct {
 // MLO reads whether WiFi 7 devices may use several bands at once.
 func (c *Client) MLO(ctx context.Context) (Switch, error) {
 	// The page for MLO gets it as JSON, this one as XML like everything else.
-	mlo, err := c.setting(ctx, wifiPage, "wlan_wlanbasicadconf_lua.lua", "OBJ_WLANMLO_ID")
+	mlo, err := c.setting(ctx, wifiPage, radioEndpoint, "OBJ_WLANMLO_ID")
 	return Switch{Enabled: mlo["MloEnable"] == "1"}, err
 }

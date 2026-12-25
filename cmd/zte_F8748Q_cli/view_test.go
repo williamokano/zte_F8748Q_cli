@@ -36,7 +36,7 @@ func TestViewCommands(t *testing.T) {
 		{"port-forward list", []string{"PtMapping1 web on tcp 8443 192.0.2.30 443 anywhere",
 			"PtMapping2 game off tcp+udp 7000-7010 192.0.2.31 7000-7010 203.0.113.5-203.0.113.9"}, `"external_port_first": 8443`},
 		{"dns host list", []string{"DNSHL1 nas 192.0.2.30"}, `"name": "nas"`},
-		{"wifi radio list", []string{"RD1 2.4GHz on 6 (auto) 20MHz 20MHz b,g,n,ax,be 100% DEI", "RD2 5GHz off - - 160MHz a,n,ac,ax,be - -"}, `"max_width": "160MHz"`},
+		{"wifi radio list", []string{"RD1 2.4GHz on 6 (auto) 20MHz 20MHz b,g,n,ax,be 100% DEI", "RD2 5GHz off (auto) - 160MHz a,n,ac,ax,be 100% DEI"}, `"max_width": "160MHz"`},
 		{"wifi wps show", []string{"AP1 off pin", "AP5 on button"}, `"mode": "button"`},
 		{"wifi access list", []string{"AP1 Home off - - -", "AP3 Guest block ACL1 neighbour 00:00:5e:00:53:50"}, `"mode": "block"`},
 		{"wifi mesh show", []string{"Status on", "Roaming limit 2.4 GHz -60 dBm", "Steering (802.11r) off", "Device steering on"}, `"device_steering": true`},

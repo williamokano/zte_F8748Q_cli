@@ -259,6 +259,9 @@ func TestMistakesDoNotLogIn(t *testing.T) {
 		{"too many clients", full, "", nil, "wifi set AP3 --max-clients 33", "1 to 32"},
 		{"no clients", full, "", nil, "wifi set AP3 --max-clients 0", "1 to 32"},
 		{"open network", full, "", nil, "wifi set AP3 --security none", "one of wpa2"},
+		{"bad channel", full, "", nil, "wifi radio set RD1 --channel 0", "number or auto"},
+		{"bad power", full, "", nil, "wifi radio set RD1 --power 50", "power must be"},
+		{"network instead of radio", full, "", nil, "wifi radio off AP1", "invalid radio ID"},
 		{"no change", full, "", nil, "wifi set AP3", "nothing to change"},
 		{"bad log level", full, "", nil, "wifi list --log-level loud", "invalid log level"},
 		{"unknown domain", full, "", nil, "foo", "unknown command"},
@@ -438,6 +441,16 @@ func TestEndToEnd(t *testing.T) {
 	}
 	if out, err := run("wifi", "client", "list", "--json"); err != nil || !strings.Contains(out, `"name": "phone"`) {
 		t.Errorf("wifi client list: %q, %v", out, err)
+	}
+	if out, err := run("wifi", "radio", "set", "rd1", "--channel", "6", "--width", "40", "--power", "80"); err != nil || out != "RD1 updated\n" ||
+		router.Radios[0]["Channel"] != "6" || router.Radios[0]["BandWidth"] != "40MHz" || router.Radios[0]["TxPower"] != "80%" {
+		t.Errorf("wifi radio set: %q, %v, %v", out, err, router.Radios[0])
+	}
+	if _, err := run("wifi", "radio", "set", "RD1", "--channel", "auto"); err != nil || router.Radios[0]["AutoChannelEnabled"] != "1" {
+		t.Errorf("wifi radio set --channel auto: %v", err)
+	}
+	if _, err := run("wifi", "radio", "off", "RD1"); err != nil || router.Radios[0]["RadioStatus"] != "0" {
+		t.Errorf("wifi radio off: %v", err)
 	}
 	if out, err := run("wifi", "wps", "off", "ap5"); err != nil || out != "AP5 updated\n" || router.WPS[1]["Enable"] != "0" {
 		t.Errorf("wifi wps off: %q, %v", out, err)

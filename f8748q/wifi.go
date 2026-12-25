@@ -69,7 +69,7 @@ func (c *Client) ListWiFi(ctx context.Context) ([]WiFi, error) {
 	if err != nil {
 		return nil, err
 	}
-	radios, err := c.read(ctx, "wlan_wlanbasicadconf_lua.lua")
+	radios, err := c.read(ctx, radioEndpoint)
 	if err != nil {
 		return nil, err
 	}

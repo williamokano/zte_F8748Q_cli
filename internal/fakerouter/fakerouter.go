@@ -53,6 +53,7 @@ type Router struct {
 	DNSHosts     []map[string]string
 	DHCP         map[string]string
 	WPS          []map[string]string
+	Radios       []map[string]string
 	// OnDHCPWrite runs after a change of DHCP and returns the error ID to reply with,
 	// if any.
 	OnDHCPWrite func() string
@@ -69,6 +70,14 @@ func New(t *testing.T) (*Router, string) {
 			"_InstID": fmt.Sprintf("DEV.WIFI.AP%d", n), "WLANViewName": "DEV.WIFI." + radio, "ESSID": ssid,
 			"Enable": enable, "WebSecType": security, "BeaconType": "11i", "ESSIDHideEnable": "0",
 			"MaxUserNum": "32", "VapIsolationEnable": "0",
+		}
+	}
+	radio := func(n int, band, standard, width, status, channel string) map[string]string {
+		return map[string]string{
+			"_InstID": fmt.Sprintf("DEV.WIFI.RD%d", n), "Band": band, "Standard": standard, "BandWidth": width, "RadioStatus": status,
+			"Channel": channel, "AutoChannelEnabled": "1", "SideBand": "AboveControlChannel", "TxPower": "100%", "CountryCode": "DEI",
+			"BasicDataRates": "6,9,12", "OpDataRates": "6,9,12,18", "11nMode": "1", "GreenField": "0", "UPLinkOFDMA": "0",
+			"SGIEnabled": "0", "BeaconInterval": "100", "PowerEnhance": "0", "PreambleType": "0", "RtsCts": "2347",
 		}
 	}
 	r := &Router{t: t, key: key, Firmware: "V2.0.10P1N6B",
@@ -105,6 +114,11 @@ func New(t *testing.T) (*Router, string) {
 			"_InstID": "IGD", "ServerEnable": "1", "IPAddr": "192.0.2.1", "SubMask": "255.255.255.0", "SubnetMask": "255.255.255.0",
 			"MinAddress": "192.0.2.2", "MaxAddress": "192.0.2.254", "LeaseTime": "86400", "DnsServerSource": "0",
 			"DNSServer1": "192.0.2.1", "DNSServer2": "0.0.0.0", "DomainName": "home",
+		},
+		Radios: []map[string]string{
+			radio(1, "2.4GHz", "b,g,n,ax,be", "20MHz", "1", "1"),
+			radio(2, "5GHz", "a,n,ac,ax,be", "160MHz", "0", "36"),
+			radio(3, "6GHz", "ax,be", "320MHz", "1", "1"),
 		},
 		WPS: []map[string]string{
 			{"_InstID": "DEV.WIFI.AP1.WPS", "Enable": "0", "WPSMode": "1"},
@@ -175,10 +189,8 @@ func (r *Router) read(w io.Writer, tag string) {
 				map[string]string{"_InstID": "DEV.WIFI." + id + ".PSK1", "KeyPassphrase": EncryptForPage(password)})
 		}
 	case "wlan_wlanbasicadconf_lua.lua":
-		objs["OBJ_WLANSETTING_ID"] = []map[string]string{
-			{"_InstID": "DEV.WIFI.RD1", "Band": "2.4GHz", "Standard": "b,g,n,ax,be", "BandWidth": "20MHz", "AutoChannelEnabled": "1", "RadioStatus": "1", "TxPower": "100%", "CountryCode": "DEI"},
-			{"_InstID": "DEV.WIFI.RD2", "Band": "5GHz", "Standard": "a,n,ac,ax,be", "BandWidth": "160MHz", "AutoChannelEnabled": "0", "RadioStatus": "0"},
-		}
+		objs["OBJ_WLANSETTING_ID"] = r.Radios
+		objs["OBJ_CHANNEL_ID"] = channels
 		objs["OBJ_WLANMLO_ID"] = []map[string]string{{"_InstID": "IGD", "MloEnable": "0"}}
 	case "wlan_wlanstatus_lua.lua":
 		objs["OBJ_WLANAP_ID"] = r.APs
@@ -261,6 +273,16 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 		return
 	case isList:
 		r.writeList(list, prefix, form)
+	case tag == "wlan_wlanbasicadconf_lua.lua":
+		r.writeRadio(form)
+	case tag == "wlan_wlanbasiconoff_lua.lua":
+		for i, radio := range r.Radios {
+			if n := strconv.Itoa(i); form.Get("_InstID_"+n) != radio["_InstID"] || form.Get("Band_"+n) != radio["Band"] {
+				r.t.Errorf("radio %d is wrong in %q", i, body)
+			} else {
+				radio["RadioStatus"] = form.Get("RadioStatus_" + n)
+			}
+		}
 	case tag == wps:
 		if form.Get("_InstID") != "-1" || form.Get("WPSChoose") != map[string]string{"0": "Disabled", "1": "PBC"}[form.Get("Enable")] {
 			r.t.Errorf("bad WPS change %q", body)
@@ -366,6 +388,39 @@ func (r *Router) writeList(list *[]map[string]string, prefix string, form url.Va
 		}
 		if name != "_InstID" && name != "IF_ACTION" && name != "_sessionTOKEN" {
 			(*list)[i][name] = form.Get(name)
+		}
+	}
+}
+
+// channels has the lists for one country, shortened.
+var channels = []map[string]string{
+	{"CountryCode": "USI", "Band": "2.4GHz", "BandWidth": "20MHz", "ChannelList": "1,2,3"},
+	{"CountryCode": "DEI", "Band": "2.4GHz", "BandWidth": "20MHz", "ChannelList": "1,2,3,4,5,6,7,8,9,10,11,12,13"},
+	{"CountryCode": "DEI", "Band": "2.4GHz", "BandWidth": "40MHz", "ChannelList": "1,2,3,4,5,6,7,8,9,10,11,12,13"},
+	{"CountryCode": "DEI", "Band": "6GHz", "BandWidth": "320MHz", "ChannelList": "1,37"},
+	{"CountryCode": "DEI", "Band": "5GHz", "BandWidth": "20MHz", "ChannelList": "36,40,44,48,132,136,140"},
+	{"CountryCode": "DEI", "Band": "5GHz", "BandWidth": "80MHz", "ChannelList": "36,40,44,48"},
+	{"CountryCode": "DEI", "Band": "5GHz", "BandWidth": "160MHz", "ChannelList": "36,40,44,48"},
+}
+
+func (r *Router) writeRadio(form url.Values) {
+	for _, radio := range r.Radios {
+		if radio["_InstID"] != form.Get("_InstID") {
+			continue
+		}
+		for name := range radio {
+			switch {
+			case name == "Channel" && form.Get(name) == "NULL":
+			case form.Has(name):
+				radio[name] = form.Get(name)
+			case name != "RadioStatus" && name != "RtsCts" && name != "SideBand":
+				r.t.Errorf("radio change without %s", name)
+			}
+		}
+		// Seen at 6 GHz: the router picks the side itself, and keeps it when the
+		// channel is automatic again.
+		if radio["Band"] == "6GHz" && radio["Channel"] == "37" {
+			radio["SideBand"] = "BelowControlChannel"
 		}
 	}
 }
