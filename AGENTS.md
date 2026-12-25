@@ -148,6 +148,14 @@ reference: read what a page sends before implementing a write.
 - `EnBandSteer` is only ever read: no page has a switch for it. Turning mesh on or off
   (`smNetSphereMAP`) reboots the router, so never use that to try it.
 - A change of `WebSecType` is sent with the old `BeaconType`, which the router corrects.
+- WPS exists for `AP1` and `AP5` only. For 6 GHz the router repeats `AP5`. Turning it off on
+  `AP1` doesn't change `AP5`. `IF_ACTION=Refresh` makes a new PIN: never send it.
+- Radio settings are one form per radio, but on/off is one form for all three. At 6 GHz the
+  router chooses `SideBand` by itself when a channel is set, and keeps that and the last
+  `Channel` when the channel is automatic again. Only `RD3` was tried live.
+- WiFi access rules (`ACL1`) are numbered across all networks and keep their ID. A new one
+  doesn't fill a gap. Names can have 30 bytes, like those of reservations. The mode is one
+  form for all 12 networks. `Allow` was never tried live.
 
 ## Secrets
 

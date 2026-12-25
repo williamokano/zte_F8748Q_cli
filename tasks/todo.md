@@ -28,5 +28,8 @@
 - [x] `AP5` and `AP9` are refused while band steering is on, like in the page. A client limit on AP1 isn't copied to them
 - [x] Live check: band steering copies the name and password of AP1 to AP5 and AP9 (all restored)
 - [x] `wifi list` shows which networks can't be changed, and why
+- [x] `wifi wps on|off` (#15), with a live check on AP1 (restored)
+- [x] `wifi radio set|on|off` (#13), with a live check of power, channel, width and on/off at 6 GHz (all restored). Left out: standard and country. 2.4 and 5 GHz were not tried live
+- [x] `wifi access set|add|remove` (#16), with a live check on AP3 of rules, `block` and `off` (all restored). `allow` was not tried live
 - [ ] Unknown: does band steering also copy hidden, isolated, security and on/off?
 - [ ] Unknown: how band steering is turned off. The web pages have no switch for it
