@@ -143,8 +143,9 @@ reference: read what a page sends before implementing a write.
 - The router never returns the WAN and TR-069 passwords.
 - WiFi slots `AP1` to `AP12` are stable IDs. Names are not unique.
 - While band steering is on (`EnBandSteer`), the page locks `AP5` and `AP9`, and MLO locks
-  others: see `lockedBy`. The router copies the name and password of `AP1` to them within
-  seconds, but not `MaxUserNum`. Other settings are untested.
+  others: see `lockedBy`. The router copies `AP1` to them within seconds: name,
+  password, on/off, hidden and isolated. It doesn't copy `MaxUserNum`. A change to WPA2 was
+  copied to `AP5`, but not to `AP9`. No other security type was tried on `AP1`.
 - `EnBandSteer` is only ever read: no page has a switch for it. Turning mesh on or off
   (`smNetSphereMAP`) reboots the router, so never use that to try it.
 - A change of `WebSecType` is sent with the old `BeaconType`, which the router corrects.
@@ -152,10 +153,15 @@ reference: read what a page sends before implementing a write.
   `AP1` doesn't change `AP5`. `IF_ACTION=Refresh` makes a new PIN: never send it.
 - Radio settings are one form per radio, but on/off is one form for all three. At 6 GHz the
   router chooses `SideBand` by itself when a channel is set, and keeps that and the last
-  `Channel` when the channel is automatic again. Only `RD3` was tried live.
+  `Channel` when the channel is automatic again. All three radios were tried live.
+- `VapIsolationEnable` ("SSID Isolation") doesn't protect the LAN: with it on for `AP3`, a phone
+  that had reconnected still loaded a page from a wired computer over IPv4. Whether it
+  separates devices on the same network is untested. All LAN ports and WiFi networks share one bridge
+  (`BR1`) and subnet, and the IP filter can only choose LAN or WAN, not a WiFi network.
 - WiFi access rules (`ACL1`) are numbered across all networks and keep their ID. A new one
   doesn't fill a gap. Names can have 30 bytes, like those of reservations. The mode is one
-  form for all 12 networks. `Allow` was never tried live.
+  form for all 12 networks. All modes were tried live: with `Allow`, a listed device stayed
+  connected.
 
 ## Secrets
 

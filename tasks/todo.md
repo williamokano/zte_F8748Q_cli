@@ -24,12 +24,15 @@
 - [x] `dhcp set` for range, lease time, DNS and domain (#25), with a live check of each (all restored). Left out: on/off, router address, netmask, IPv6
 - [x] Reservation names: the router takes 30 bytes, its page only 10 characters
 - [x] `dns host add|remove` (#12), with a live check, and `dns host list` corrected: it always was empty
-- [x] `wifi set --hidden|--isolated|--max-clients|--security` (#14), with a live check of each on AP3 (all restored). Left out: types without a password. `wpa+wpa2` and `wpa3` were not tried live
+- [x] `wifi set --hidden|--isolated|--max-clients|--security` (#14), with a live check of each on AP3 (all restored). Left out: types without a password.
 - [x] `AP5` and `AP9` are refused while band steering is on, like in the page. A client limit on AP1 isn't copied to them
 - [x] Live check: band steering copies the name and password of AP1 to AP5 and AP9 (all restored)
 - [x] `wifi list` shows which networks can't be changed, and why
 - [x] `wifi wps on|off` (#15), with a live check on AP1 (restored)
-- [x] `wifi radio set|on|off` (#13), with a live check of power, channel, width and on/off at 6 GHz (all restored). Left out: standard and country. 2.4 and 5 GHz were not tried live
-- [x] `wifi access set|add|remove` (#16), with a live check on AP3 of rules, `block` and `off` (all restored). `allow` was not tried live
-- [ ] Unknown: does band steering also copy hidden, isolated, security and on/off?
+- [x] `wifi radio set|on|off` (#13), with a live check of power, channel, width and on/off at 6 GHz (all restored). Left out: standard and country.
+- [x] `wifi access set|add|remove` (#16), with a live check on AP3 of rules, `block` and `off` (all restored).
+- [x] Second live check: `wpa+wpa2`, `wpa3`, `allow`, and the 2.4 and 5 GHz radios (all restored)
+- [x] Live check: band steering also copies hidden, isolated and on/off to AP5 and AP9, and `wpa2` to AP5 only
+- [x] Live check: `--isolated` on AP3 doesn't keep a device from a wired computer (restored), so it can't make a guest network
+- [ ] Unknown: does `--isolated` separate devices on the same network?
 - [ ] Unknown: how band steering is turned off. The web pages have no switch for it

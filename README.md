@@ -121,10 +121,17 @@ confirm that the router applied them.
 password can't be made with this tool. Devices may disconnect for a moment, and old
 ones may not support `wpa3`.
 
-While band steering is on, the router copies the name and password of `AP1` to `AP5` and
-`AP9`, so those two can't be changed. The same goes for the networks that MLO uses. The
-router's own page has the same limits. `wifi list` shows these networks as not
-modifiable, with the reason, and as `locked_by` with `--json`.
+**`--isolated` doesn't make a guest network.** In a live test, a device on an isolated
+network still reached a computer on a LAN port. Whether it separates the devices on the same
+network is untested. The router's pages have no way to give a WiFi network its own
+subnet or firewall rules, so that takes another router.
+
+While band steering is on, the router copies the settings of `AP1` to `AP5` and `AP9`, so
+those two can't be changed. Turning off `AP1` turns off all three. Only the client limit
+isn't copied, and `AP9` keeps its security type when `AP1` changes to `wpa2`. The
+networks that MLO uses can't be changed either. The router's own page has the same limits.
+`wifi list` shows these networks as not modifiable, with the reason, and as `locked_by`
+with `--json`.
 
 The router's web pages have no switch for band steering. Without it, the router would no
 longer move devices to the best band, and each network would have its own name and
@@ -209,8 +216,6 @@ again. Names that the router takes from DHCP can't be removed.
 ## Good to know
 
 - Each command logs in, which ends any open session in the router's web pages.
-- With band steering on, the client limit of `AP1` isn't copied to `AP5` and `AP9`.
-  Whether hidden, isolated, security and on/off are copied is untested.
 - `wifi client list --all` and `lan client list --all` add devices that are gone but still have an address
   in the router's DHCP table. They disappear when `LEASE LEFT` runs out.
 - A `private` MAC address was set by software, not assigned by the manufacturer.
