@@ -156,4 +156,22 @@ error. Results go to standard output.
 
 - Commit and push only when asked.
 - Never add co-author lines.
-- Short imperative subject, such as "Add port forwarding list".
+- Use [Conventional Commits](https://www.conventionalcommits.org): `type: subject`,
+  with a short imperative subject in lower case, such as
+  `feat: add port forwarding list`. A scope is optional: `fix(wifi): ...`.
+- `feat` and `fix` are for changes that users of the tool or package notice. They
+  become the release notes, so write them for those users, one change per commit.
+- `perf` also counts as a fix, and `build` is for dependencies. `docs`, `test`,
+  `ci`, `refactor`, `style` and `chore` stay out of the release notes.
+- Mark a breaking change with `!`, such as `feat!: rename wifi set`, and explain it
+  in a `BREAKING CHANGE:` footer. Commands, flags, `--json` fields and exported Go
+  names all count.
+- To close an issue, put `Closes #N` in the body.
+
+## Versions
+
+- [Semantic versioning](https://semver.org), with a `v` in front: `v1.2.3`.
+- Before `v1.0.0`, a feature or a breaking change raises the minor version, and
+  a fix the patch version. Go to `v1.0.0` only when the owner asks.
+- The release workflow calculates the next version from the commits, unless one
+  is entered.

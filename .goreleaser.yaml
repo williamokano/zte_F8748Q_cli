@@ -25,8 +25,25 @@ checksum:
   name_template: checksums.txt
 
 changelog:
-  use: github
+  use: git # not github: the new tag doesn't exist there yet
   sort: asc
+  groups:
+    - title: Breaking changes
+      regexp: '^[a-z]+(\([^)]+\))?!:'
+      order: 0
+    - title: Features
+      # "Add" is for commits from before this project used conventional commits.
+      regexp: '^(feat(\([^)]+\))?:|Add )'
+      order: 1
+    - title: Fixes
+      regexp: '^(fix|perf)(\([^)]+\))?:'
+      order: 2
+    - title: Other changes
+      order: 999
+  filters:
+    exclude: # nothing here changes the program
+      - '^(docs|test|ci|chore|style|refactor)(\([^)]+\))?:'
+      - '^Initial commit$'
 
 release:
   # The workflow tags only its own checkout. GitHub creates the real tag, on

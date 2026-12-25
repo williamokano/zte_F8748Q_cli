@@ -108,8 +108,12 @@ confirm that the router applied them.
 
 ## Release
 
-Run the **Release** workflow on GitHub from `main` and enter a version such as
-`v0.1.0`. It runs the tests, then creates the tag and the release.
+Run the **Release** workflow on GitHub from `main`. It runs the tests, then creates
+the tag and the release, with a changelog made from the commits.
+
+Versions follow [semantic versioning](https://semver.org). Leave the version empty
+to calculate it from the [conventional commits](https://www.conventionalcommits.org)
+since the last release, or enter one, such as `v0.2.0-rc.1`.
 
 ## Test
 
