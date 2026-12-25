@@ -43,7 +43,7 @@ type Router struct {
 	LoggedIn     bool
 	Locked       int
 	IgnoreWrites bool   // accept writes without applying them
-	BandSteering bool   // copies the name and password of AP1 to AP5 and AP9
+	BandSteering bool   // copies most settings of AP1 to AP5 and AP9
 	MLOSSID      string // the networks that MLO uses, or "" when it is off
 	Firmware     string
 	Empty        bool                // endpoints in replies.go have no data
@@ -339,17 +339,29 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 				ap["BeaconType"] = "11i"
 			case "WPA2_PSK_WPA3_SAE_AES":
 				ap["BeaconType"] = "11iandWPA3"
+			case "WPA_WPA2_PSK_AES":
+				ap["BeaconType"] = "WPAand11i"
+			case "WPA3_SAE_AES":
+				ap["BeaconType"] = "WPA3"
 			}
 			if form.Get("_PSKCONIG") == "Y" {
 				r.Passwords[strings.TrimPrefix(ap["_InstID"], "DEV.WIFI.")] = r.decrypt(form, "KeyPassphrase")
 			}
 		}
-		if r.BandSteering && form.Get("_InstID") == "DEV.WIFI.AP1" && form.Has("ESSID") {
+		if r.BandSteering && form.Get("_InstID") == "DEV.WIFI.AP1" {
 			for _, ap := range r.APs {
-				if id := strings.TrimPrefix(ap["_InstID"], "DEV.WIFI."); id == "AP5" || id == "AP9" {
-					ap["ESSID"] = form.Get("ESSID")
-					r.Passwords[id] = r.Passwords["AP1"]
+				id := strings.TrimPrefix(ap["_InstID"], "DEV.WIFI.")
+				if id != "AP5" && id != "AP9" {
+					continue
 				}
+				names := []string{"Enable", "ESSID", "ESSIDHideEnable", "VapIsolationEnable"}
+				if id == "AP5" { // 6 GHz stays on WPA3
+					names = append(names, "WebSecType", "BeaconType")
+				}
+				for _, name := range names {
+					ap[name] = r.APs[0][name]
+				}
+				r.Passwords[id] = r.Passwords["AP1"]
 			}
 		}
 	default:

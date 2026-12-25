@@ -224,15 +224,25 @@ func TestControlledWiFiIsRefused(t *testing.T) {
 	}
 }
 
-func TestBandSteeringCopiesNameAndPassword(t *testing.T) {
+func TestBandSteeringCopiesAP1(t *testing.T) {
 	router, cfg := newFakeRouter(t)
 	router.BandSteering = true
-	if err := login(t, cfg).UpdateWiFi(context.Background(), "AP1", WiFiUpdate{SSID: ptr("New"), Password: ptr("new-password")}); err != nil {
+	update := WiFiUpdate{Enabled: ptr(false), SSID: ptr("New"), Password: ptr("new-password"), Hidden: ptr(true),
+		Isolated: ptr(true), MaxClients: ptr(10), Security: ptr("wpa2+wpa3")}
+	if err := login(t, cfg).UpdateWiFi(context.Background(), "AP1", update); err != nil {
 		t.Fatal(err)
 	}
 	for i, id := range map[int]string{0: "AP1", 2: "AP5", 4: "AP9"} {
-		if router.APs[i]["ESSID"] != "New" || router.Passwords[id] != "new-password" {
-			t.Errorf("%s was not changed", id)
+		ap, clients, security := router.APs[i], "32", "WPA2_PSK_WPA3_SAE_AES"
+		if id == "AP1" {
+			clients = "10"
+		}
+		if id == "AP9" {
+			security = "WPA3_SAE_AES"
+		}
+		if ap["ESSID"] != "New" || router.Passwords[id] != "new-password" || ap["Enable"] != "0" || ap["ESSIDHideEnable"] != "1" ||
+			ap["VapIsolationEnable"] != "1" || ap["MaxUserNum"] != clients || ap["WebSecType"] != security {
+			t.Errorf("%s: got %v", id, ap)
 		}
 	}
 }
