@@ -58,15 +58,3 @@ func (a *app) upnpCommand() *cobra.Command {
 func (a *app) printSwitch(s f8748q.Switch) error {
 	return printDetails(a.out, [][]string{{"Status", onOff(s.Enabled)}})
 }
-
-func (a *app) dnsCommand() *cobra.Command {
-	return groupCommand("dns", "Work with DNS",
-		groupCommand("host", "Work with names in the local network",
-			viewCommand(a, "list", "List names in the local network", routerClient.ListDNSHosts, func(hosts []f8748q.DNSHost) error {
-				var rows [][]string
-				for _, h := range hosts {
-					rows = append(rows, []string{h.ID, h.Name, h.IP})
-				}
-				return printTable(a.out, []string{"ID", "NAME", "IP"}, rows)
-			})))
-}

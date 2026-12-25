@@ -22,4 +22,6 @@
 - [x] The highest port forward ID is used again after its rule is removed
 - [x] `dhcp reservation add|set|remove` (#11), with a live check: IDs stay the same, gaps are not filled (all restored)
 - [x] `dhcp set` for range, lease time, DNS and domain (#25), with a live check of each (all restored). Left out: on/off, router address, netmask, IPv6
+- [x] Reservation names: the router takes 30 bytes, its page only 10 characters
+- [x] `dns host add|remove` (#12), with a live check, and `dns host list` corrected: it always was empty
 - [ ] Unknown: does band steering link AP1/AP5/AP9 when one is changed?

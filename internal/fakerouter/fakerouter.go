@@ -48,6 +48,7 @@ type Router struct {
 	Stations     []map[string]string // devices connected over WiFi
 	PortForwards []map[string]string
 	Reservations []map[string]string
+	DNSHosts     []map[string]string
 	DHCP         map[string]string
 	// OnDHCPWrite runs after a change of DHCP and returns the error ID to reply with,
 	// if any.
@@ -95,6 +96,7 @@ func New(t *testing.T) (*Router, string) {
 		Reservations: []map[string]string{
 			{"_InstID": "DEV.V4DP.Sr.Pl1.Bd1", "Name": "nas", "MACAddr": "00:00:5e:00:53:30", "IPAddr": "192.0.2.30"},
 		},
+		DNSHosts: []map[string]string{{"_InstID": "IGD.DNSHL1", "HostName": "nas", "IPAddress": "192.0.2.30"}},
 		DHCP: map[string]string{
 			"_InstID": "IGD", "ServerEnable": "1", "IPAddr": "192.0.2.1", "SubMask": "255.255.255.0", "SubnetMask": "255.255.255.0",
 			"MinAddress": "192.0.2.2", "MaxAddress": "192.0.2.254", "LeaseTime": "86400", "DnsServerSource": "0",
@@ -178,7 +180,7 @@ func (r *Router) read(w io.Writer, tag string) {
 		objs["OBJ_POWERONTIME_ID"] = []map[string]string{{"_InstID": "IGD", "PowerOnTime": "90061"}}
 	case "wlan_client_stat_lua.lua":
 		objs["OBJ_WLAN_AD_ID"] = r.Stations
-	case portForwards, reservations:
+	case portForwards, reservations, dnsHosts:
 		if !r.Empty {
 			object, list, _ := r.list(tag)
 			objs[object] = *list
@@ -268,6 +270,7 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 const (
 	portForwards = "firewall_portforwarding_lua.lua"
 	reservations = "Localnet_LanMgrIpv4_DHCPStaticRule_lua.lua"
+	dnsHosts     = "dns_hostname_lua.lua"
 	dhcp         = "Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua"
 )
 
@@ -279,6 +282,8 @@ func (r *Router) list(tag string) (object string, entries *[]map[string]string, 
 		return "OBJ_FWPM_ID", &r.PortForwards, "DEV.NAT.PtMapping"
 	case reservations:
 		return "OBJ_DHCPBIND_ID", &r.Reservations, "DEV.V4DP.Sr.Pl1.Bd"
+	case dnsHosts:
+		return "ALLDNSHOST", &r.DNSHosts, "IGD.DNSHL"
 	}
 	return "", nil, ""
 }
@@ -309,6 +314,9 @@ func (r *Router) writeList(list *[]map[string]string, prefix string, form url.Va
 		return
 	}
 	for name := range form {
+		if list == &r.DNSHosts && (name == "OBJID" || name == "LeaseTime") {
+			continue // the router doesn't return these for names added by hand
+		}
 		if name != "_InstID" && name != "IF_ACTION" && name != "_sessionTOKEN" {
 			(*list)[i][name] = form.Get(name)
 		}

@@ -54,6 +54,8 @@ type routerClient interface {
 	AddPortForward(context.Context, f8748q.PortForward) (f8748q.PortForward, error)
 	UpdatePortForward(context.Context, string, f8748q.PortForwardUpdate) (f8748q.PortForward, error)
 	RemovePortForward(context.Context, string) (f8748q.PortForward, error)
+	AddDNSHost(context.Context, f8748q.DNSHost) (f8748q.DNSHost, error)
+	RemoveDNSHost(context.Context, string) (f8748q.DNSHost, error)
 	UpdateDHCP(context.Context, f8748q.DHCPUpdate) (f8748q.DHCP, error)
 	AddReservation(context.Context, f8748q.Reservation) (f8748q.Reservation, error)
 	UpdateReservation(context.Context, string, f8748q.ReservationUpdate) (f8748q.Reservation, error)

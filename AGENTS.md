@@ -119,8 +119,12 @@ reference: read what a page sends before implementing a write.
   next new rule gets that ID.
 - DHCP reservations (`Bd1`) also keep their ID, and a new one doesn't fill a gap. The
   highest ID is used again after its reservation is removed. The page allows names of
-  10 characters: it asks for 32, but divides that by 3. The router itself took 11 and
-  refused 32.
+  10 characters: it asks for 32, but divides that by 3. The router itself takes 30
+  bytes and refuses 31.
+- Local DNS names (`DNSHL1`) are in the object `ALLDNSHOST`. Their IDs work the same
+  way. Names added by hand come back without the `OBJID` and `LeaseTime` that were
+  sent. According to the page, a name from DHCP has another `LeaseTime` and can't be
+  changed. None was ever seen.
 - The RSA key differs per firmware, so it is read from the login page.
 - A reply names its encrypted fields in an `<encode>` tag after the object. They
   aren't always secrets: the DHCP settings encrypt addresses. `readPage` decrypts

@@ -44,6 +44,8 @@ zte_F8748Q_cli dhcp reservation set Bd1 --ip 192.168.1.31
 zte_F8748Q_cli dhcp reservation remove Bd1
 zte_F8748Q_cli dhcp set --range 192.168.1.20-192.168.1.200 --lease-time 12h
 zte_F8748Q_cli dhcp set --dns 192.168.1.1,192.168.1.30 --domain home
+zte_F8748Q_cli dns host add --name nas.home --ip 192.168.1.30
+zte_F8748Q_cli dns host remove DNSHL1
 ```
 
 These only read, and take `--json`:
@@ -63,7 +65,7 @@ These only read, and take `--json`:
 | `dhcp show` | DHCP range, lease time, DNS |
 | `dhcp reservation list` | Fixed addresses |
 | `port-forward list` | Ports opened to the internet |
-| `dns host list` | Local names. Never tried with one configured |
+| `dns host list` | Names in the local network |
 | `wifi radio list` | Channel, width, standard and power of each band |
 | `wifi access list` | Devices allowed or blocked per network. Never tried with a rule |
 | `wifi mesh show`, `wifi mlo show`, `wifi wps show` | Mesh, MLO and WPS |
@@ -136,6 +138,13 @@ there. The address must be in the local network, and
 neither it nor the MAC address may already have a reservation. A device that is
 connected may keep its old address until it connects again. If `add` fails, list
 the reservations before trying again.
+
+### Local names
+
+Devices that use the router as their DNS server can reach an address by a name you add
+with `dns host add`. Get the IDs from `dns host list`: they work like those of port
+forwarding rules. A name can only be added once. To change one, remove it and add it
+again. Names that the router takes from DHCP can't be removed.
 
 ## Good to know
 

@@ -52,7 +52,6 @@ var replies = map[string]map[string][]map[string]string{
 	"route_routetableipv6_lua.lua": {"OBJ_ROUTETABLE6_ID": {
 		{"DestIP": "fe80::", "PrefixLen": "64", "GWIP": "::", "Interface": "LAN"},
 	}},
-	"dns_hostname_lua.lua": {"OBJ_DNSHOST_ID": {{"_InstID": "DEV.DNS.Host1", "HostName": "nas", "IPAddress": "192.0.2.30"}}},
 	"wlan_wps_lua.lua": {"OBJ_WPS_ID": {
 		{"_InstID": "DEV.WIFI.AP1.WPS", "Enable": "0", "WPSMode": "1"},
 		{"_InstID": "DEV.WIFI.AP5.WPS", "Enable": "1", "WPSMode": "0", "WpsPIN": "secret"},
