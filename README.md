@@ -27,6 +27,9 @@ go install github.com/williamokano/zte_F8748Q_cli/cmd/zte_F8748Q_cli@latest
 
 zte_F8748Q_cli auth check
 zte_F8748Q_cli wifi list [--json]
+zte_F8748Q_cli wifi client list [--json]         # connected devices
+zte_F8748Q_cli wifi client list --all            # also those that left recently
+zte_F8748Q_cli wifi client count [--json]        # how many, per network
 zte_F8748Q_cli wifi on AP3
 zte_F8748Q_cli wifi off AP3
 zte_F8748Q_cli wifi set AP3 --ssid "Name" --wifi-password="secret"
@@ -70,6 +73,12 @@ confirm that the router applied them.
 - Each command logs in, which ends any open session in the router's web pages.
 - Band steering may link networks that share a name across bands. This is
   untested, so take care when changing one of them.
+- `wifi client list --all` adds devices that are gone but still have an address
+  in the router's DHCP table. They disappear when `LEASE LEFT` runs out.
+- A `private` MAC address was set by software, not assigned by the manufacturer.
+  Phones do this for privacy, but so do virtual machines and some repeaters.
+- The traffic counters of WiFi devices probably start again from zero at 4 GiB.
+- With `--json`, link rates are in kbit/s and times in seconds.
 
 ## Release
 

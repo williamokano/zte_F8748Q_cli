@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -33,8 +32,8 @@ type WiFi struct {
 	Width       string `json:"width"`
 	Standard    string `json:"standard"`
 	Clients     int    `json:"clients"`
-	RxBytes     uint64 `json:"rx_bytes"`
-	TxBytes     uint64 `json:"tx_bytes"`
+	RxBytes     int64  `json:"rx_bytes"`
+	TxBytes     int64  `json:"tx_bytes"`
 }
 
 // ListWiFi returns every slot, in the router's order.
@@ -97,19 +96,6 @@ func (c *Client) ListWiFi(ctx context.Context) ([]WiFi, error) {
 		return nil, errors.New("router returned no WiFi networks")
 	}
 	return list, nil
-}
-
-// number reads a numeric field. One bad value shouldn't hide the whole list.
-func (c *Client) number(fields map[string]string, name string) uint64 {
-	text := fields[name]
-	if text == "" {
-		return 0
-	}
-	n, err := strconv.ParseUint(text, 10, 64)
-	if err != nil {
-		c.log.Warn("router sent an invalid number, using 0", "instance", fields["_InstID"], "field", name, "value", text)
-	}
-	return n
 }
 
 // WiFiUpdate holds the settings to change; nil fields are left alone.

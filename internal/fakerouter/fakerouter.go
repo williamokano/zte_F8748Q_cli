@@ -43,6 +43,7 @@ type Router struct {
 	Locked       int
 	IgnoreWrites bool // accept writes without applying them
 	Firmware     string
+	Stations     []map[string]string // devices connected over WiFi
 }
 
 // New starts a router on this computer and returns its address.
@@ -64,6 +65,16 @@ func New(t *testing.T) (*Router, string) {
 			ap(3, "RD1", "Guest", "1", "WPA2_PSK_AES"),
 			ap(5, "RD2", "Home", "1", "WPA2_PSK_AES"),
 			ap(6, "RD2", "Cafe", "0", "None"),
+		},
+		Stations: []map[string]string{
+			{
+				"_InstID": "DEV.WIFI.AP3.AD1", "AliasName": "DEV.WIFI.AP3", "SSIDName": "Guest", "HostName": "phone",
+				"IPAddress": "192.0.2.10", "IPV6Address": "2001:db8::10", "MACAddress": "02:00:00:00:00:10",
+				"BAND": "20MHz", "CurrentMode": "11n", "MCS": "7", "RSSI": "-59", "NOISE": "-98", "SNR": "39",
+				"RxRate": "65000", "TxRate": "58000", "RXBytes": "4173590848", "TXBytes": "294848",
+				"RXPackets": "9762", "TXPackets": "5589", "LinkTime": "87538",
+			},
+			{"_InstID": "DEV.WIFI.AP3.AD2", "AliasName": "DEV.WIFI.AP3", "SSIDName": "Guest", "MACAddress": "02:00:00:00:00:11"},
 		},
 		Passwords: map[string]string{"AP1": "home-pass-1", "AP3": "guest & pass+1", "AP5": "home-pass-1"},
 	}
@@ -125,6 +136,10 @@ func (r *Router) read(w io.Writer, tag string) {
 			{"_InstID": "DEV.WIFI.RD2", "Band": "5GHz", "Standard": "a,n,ac,ax,be", "BandWidth": "160MHz", "AutoChannelEnabled": "0"},
 		}
 	case "wlan_wlanstatus_lua.lua":
+		objs["OBJ_WLANAP_ID"] = r.APs
+		objs["OBJ_WLANSETTING_ID"] = []map[string]string{
+			{"_InstID": "DEV.WIFI.RD1", "Band": "2.4GHz"}, {"_InstID": "DEV.WIFI.RD2", "Band": "5GHz"},
+		}
 		objs["OBJ_WLANCONFIGDRV_ID"] = []map[string]string{
 			{"_InstID": "DEV.WIFI.AP3", "RealRF": "1", "ChannelInUsed": "6", "BandWidthInUsed": "20MHz", "TotalBytesSent": "42"},
 		}
@@ -132,8 +147,16 @@ func (r *Router) read(w io.Writer, tag string) {
 		objs["OBJ_DEVINFO_ID"] = []map[string]string{
 			{"_InstID": "IGD", "ModelName": "F8748Q", "HardwareVer": "V2.0", "SoftwareVer": r.Firmware},
 		}
+	case "Localnet_LanMgrIpv4_DHCPHostInfo_lua.lua":
+		objs["OBJ_DHCPHOSTINFO_ID"] = []map[string]string{
+			{"HostName": "phone", "IPAddr": "192.0.2.10", "MACAddr": "02:00:00:00:00:10", "PhyPortName": "SSID3", "ExpiredTime": "3600"},
+			{"HostName": "name-from-dhcp", "IPAddr": "192.0.2.11", "MACAddr": "02:00:00:00:00:11", "PhyPortName": "SSID3", "ExpiredTime": "-1"},
+			{"HostName": "old-phone", "IPAddr": "192.0.2.20", "MACAddr": "00:00:5e:00:53:20", "PhyPortName": "SSID5", "ExpiredTime": "7200"},
+			{"HostName": "desktop", "IPAddr": "192.0.2.30", "MACAddr": "00:00:5e:00:53:30", "PhyPortName": "LAN5", "ExpiredTime": "7200"},
+			{"HostName": "expired", "IPAddr": "", "MACAddr": "00:00:5e:00:53:40", "PhyPortName": "SSID5", "ExpiredTime": "0"},
+		}
 	case "wlan_client_stat_lua.lua":
-		objs["OBJ_WLAN_AD_ID"] = []map[string]string{{"AliasName": "DEV.WIFI.AP3"}, {"AliasName": "DEV.WIFI.AP3"}}
+		objs["OBJ_WLAN_AD_ID"] = r.Stations
 	default:
 		r.t.Errorf("unexpected read of %s", tag)
 	}

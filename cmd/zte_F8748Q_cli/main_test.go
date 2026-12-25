@@ -36,6 +36,17 @@ func (s *stubRouter) Device(context.Context) (f8748q.Device, error) {
 func (s *stubRouter) ListWiFi(context.Context) ([]f8748q.WiFi, error) {
 	return []f8748q.WiFi{{ID: "AP3", SSID: "Guest", Enabled: true}}, nil
 }
+func (s *stubRouter) ListWiFiClients(context.Context) ([]f8748q.WiFiClient, error) {
+	return []f8748q.WiFiClient{{Name: "evil\x1b[2J\tname", Online: true, Signal: -50, RxRate: 780000, TxRate: 6000, Connected: 183900}}, nil
+}
+func (s *stubRouter) ListAllWiFiClients(context.Context) ([]f8748q.WiFiClient, error) {
+	hour, never := int64(3600), int64(-1)
+	return []f8748q.WiFiClient{
+		{Name: "tv", WiFiID: "AP5", SSID: "Home", Band: "5GHz", Online: true, Signal: -50, Connected: 60, Lease: &never},
+		{Name: "old", WiFiID: "AP5", SSID: "Home", Band: "5GHz", PrivateMAC: true, Lease: &hour},
+		{Name: "older", WiFiID: "AP1", SSID: "Home", Band: "2.4GHz", PrivateMAC: true, Lease: &hour},
+	}, nil
+}
 func (s *stubRouter) UpdateWiFi(_ context.Context, id string, u f8748q.WiFiUpdate) error {
 	s.id, s.update = id, u
 	return nil
@@ -237,6 +248,47 @@ func TestMistakesDoNotLogIn(t *testing.T) {
 	}
 }
 
+func TestWiFiClientList(t *testing.T) {
+	setup(t, map[string]string{"ZTE_HOST": "h", "ZTE_USERNAME": "u", "ZTE_PASSWORD": "p"}, "")
+	r := runCLI(t, "", nil, "wifi", "client", "list")
+	if r.err != nil || strings.Contains(r.out, "\x1b") || !strings.Contains(r.out, "evil[2Jname  -") {
+		t.Errorf("err %v, out %q", r.err, r.out)
+	}
+	for _, want := range []string{"-50 dBm", "780/6", "2d3h", "1 connected\n"} {
+		if !strings.Contains(r.out, want) {
+			t.Errorf("no %q in %q", want, r.out)
+		}
+	}
+}
+
+func TestWiFiClientListAll(t *testing.T) {
+	setup(t, map[string]string{"ZTE_HOST": "h", "ZTE_USERNAME": "u", "ZTE_PASSWORD": "p"}, "")
+	r := runCLI(t, "", nil, "wifi", "client", "list", "--all")
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	for _, want := range []string{"never", "private", "1h0m", "1 connected, 2 not connected\n"} {
+		if !strings.Contains(r.out, want) {
+			t.Errorf("no %q in %q", want, r.out)
+		}
+	}
+	if strings.Contains(r.out, "0 dBm\n") || strings.Contains(r.out, " 0 dBm") {
+		t.Errorf("signal shown for a device that is gone: %q", r.out)
+	}
+}
+
+func TestWiFiClientCount(t *testing.T) {
+	setup(t, map[string]string{"ZTE_HOST": "h", "ZTE_USERNAME": "u", "ZTE_PASSWORD": "p"}, "")
+	r := runCLI(t, "", nil, "wifi", "client", "count")
+	if r.err != nil || strings.Join(strings.Fields(r.out), " ") != "ID SSID BAND CONNECTED NOT CONNECTED AP1 Home 2.4GHz 0 1 AP5 Home 5GHz 1 1 TOTAL - - 1 2" {
+		t.Errorf("err %v, out %q", r.err, r.out)
+	}
+	r = runCLI(t, "", nil, "wifi", "client", "count", "--json")
+	if r.err != nil || !strings.Contains(r.out, `"connected": 1,`) || !strings.Contains(r.out, `"not_connected": 2,`) {
+		t.Errorf("err %v, out %q", r.err, r.out)
+	}
+}
+
 func TestAuthCheck(t *testing.T) {
 	setup(t, map[string]string{"ZTE_HOST": "h", "ZTE_USERNAME": "u", "ZTE_PASSWORD": "p"}, "")
 	if r := runCLI(t, "", nil, "auth", "check"); r.err != nil || r.out != "login OK\n" || r.errOut != "" || r.logins != 1 {
@@ -349,6 +401,9 @@ func TestEndToEnd(t *testing.T) {
 	}
 	if _, err := run("wifi", "off", "AP3"); err != nil {
 		t.Error(err)
+	}
+	if out, err := run("wifi", "client", "list", "--json"); err != nil || !strings.Contains(out, `"name": "phone"`) {
+		t.Errorf("wifi client list: %q, %v", out, err)
 	}
 	out, err := run("wifi", "list", "--json")
 	if err != nil {

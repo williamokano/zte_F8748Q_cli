@@ -11,4 +11,5 @@
 - [x] `auth check`, slog logs, AGENTS.md, release workflow
 - [x] End-to-end tests on the fake router, connection block, CI, Dependabot
 - [x] Warning on untested router versions
+- [x] `wifi client list [--all]` and `wifi client count` (#1)
 - [ ] Unknown: does band steering link AP1/AP5/AP9 when one is changed?

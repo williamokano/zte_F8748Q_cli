@@ -23,7 +23,8 @@ built on top of it, so keep anything specific to them out.
   commit hashes: keep the version comment in step.
 - `.github/workflows/ci.yml`, `.github/dependabot.yml`: checks on every pull
   request, and weekly dependency updates.
-- `tasks/todo.md`: what is done and what is still unknown.
+- Features are tracked as GitHub issues, grouped in milestones. `tasks/todo.md` has
+  what is done and what is still unknown.
 
 ## Commands
 
@@ -71,8 +72,19 @@ Automated tests must never reach a real router:
 
 It is someone's working internet connection.
 
-- Never write to it without the owner's explicit approval for that change.
-  Approval for one setting doesn't cover another.
+- Commands that are known to only read may be run freely. A `GET` request, or a
+  name that sounds harmless, is not proof. An endpoint counts as read-only when
+  the router's page requests it just to show data, without a button or a
+  confirmation. Check that in the page's JavaScript before the first request.
+- If in doubt, treat it as a change. Never try an endpoint to find out what it
+  does, and never loop over endpoints that haven't been checked one by one.
+- These have side effects even if they look like reads: reboot, reset, upgrade,
+  upload and download (`do_*`, `*restart*`, `*reset*`, `*upgrade*`,
+  `updownload_prevent_ctl`), diagnostics such as ping, WiFi scans, WPS pairing and
+  clearing counters or logs. The list is not complete.
+- Before anything that changes a setting, show the owner what will change and how
+  to roll it back, then wait for their confirmation. They may want to make a
+  backup first. Approval for one change doesn't cover another.
 - Before a live write test, save the current value. Restore it even if a step
   fails, then compare all related settings with how they were.
 - Every login ends any open session in the web pages, whichever account it
@@ -112,6 +124,8 @@ reference: read what a page sends before implementing a write.
 - Never log or print passwords, tokens, password hashes or form values. Log
   field names instead. `TestLogsHaveNoSecrets` guards this: extend it when you
   add a secret.
+- Print tables with `printTable`: it removes terminal control characters from names
+  that other devices choose.
 - Error messages must not repeat arguments that could be a password.
 - Never commit `.env` or `backups/`, or put real network names, passwords,
   serial numbers or addresses in code, tests or documents.

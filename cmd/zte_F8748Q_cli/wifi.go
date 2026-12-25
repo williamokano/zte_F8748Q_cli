@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 
@@ -15,7 +13,8 @@ import (
 
 func (a *app) wifiCommand() *cobra.Command {
 	return groupCommand("wifi", "List and change WiFi networks",
-		a.wifiListCommand(), a.wifiSwitchCommand("on", true), a.wifiSwitchCommand("off", false), a.wifiSetCommand())
+		a.wifiListCommand(), a.wifiSwitchCommand("on", true), a.wifiSwitchCommand("off", false), a.wifiSetCommand(),
+		a.wifiClientCommand())
 }
 
 func (a *app) wifiListCommand() *cobra.Command {
@@ -34,9 +33,7 @@ func (a *app) wifiListCommand() *cobra.Command {
 				return err
 			}
 			if asJSON {
-				encoder := json.NewEncoder(a.out)
-				encoder.SetIndent("", "  ")
-				return encoder.Encode(networks)
+				return printJSON(a.out, networks)
 			}
 			return printWiFi(a.out, networks)
 		},
@@ -140,8 +137,7 @@ func (a *app) updateWiFi(cmd *cobra.Command, id string, update f8748q.WiFiUpdate
 }
 
 func printWiFi(out io.Writer, networks []f8748q.WiFi) error {
-	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tSSID\tSTATUS\tBAND\tCHANNEL\tWIDTH\tSTANDARD\tCLIENTS\tSECURITY")
+	var rows [][]string
 	for _, n := range networks {
 		status := "off"
 		if n.Enabled {
@@ -154,8 +150,7 @@ func printWiFi(out io.Writer, networks []f8748q.WiFi) error {
 		if n.AutoChannel {
 			channel += " (auto)"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\n",
-			n.ID, n.SSID, status, n.Band, channel, n.Width, n.Standard, n.Clients, n.Security)
+		rows = append(rows, []string{n.ID, n.SSID, status, n.Band, channel, n.Width, n.Standard, fmt.Sprint(n.Clients), n.Security})
 	}
-	return w.Flush()
+	return printTable(out, []string{"ID", "SSID", "STATUS", "BAND", "CHANNEL", "WIDTH", "STANDARD", "CLIENTS", "SECURITY"}, rows)
 }

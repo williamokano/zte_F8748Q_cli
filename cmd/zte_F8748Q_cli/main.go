@@ -24,6 +24,8 @@ const (
 type routerClient interface {
 	Device(context.Context) (f8748q.Device, error)
 	ListWiFi(context.Context) ([]f8748q.WiFi, error)
+	ListWiFiClients(context.Context) ([]f8748q.WiFiClient, error)
+	ListAllWiFiClients(context.Context) ([]f8748q.WiFiClient, error)
 	UpdateWiFi(context.Context, string, f8748q.WiFiUpdate) error
 	Close() error
 }
