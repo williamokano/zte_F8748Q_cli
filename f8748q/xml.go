@@ -29,6 +29,13 @@ func parseObjects(text string) (objects, error) {
 	return objs, err
 }
 
+// routerError is an error that the router reports in a reply.
+type routerError struct{ id, text, parameter string }
+
+func (e routerError) Error() string {
+	return fmt.Sprintf("router error %q (parameter %q)", e.text, e.parameter)
+}
+
 // parseReply also returns the names of the encrypted fields of each object.
 func parseReply(text string) (objects, map[string][]string, error) {
 	root, err := parseXML(text)
@@ -64,7 +71,7 @@ func parseReply(text string) (objects, map[string][]string, error) {
 		}
 	}
 	if status["IF_ERRORSTR"] != "SUCC" {
-		return nil, nil, fmt.Errorf("router error %q (parameter %q)", status["IF_ERRORSTR"], status["IF_ERRORPARAM"])
+		return nil, nil, routerError{status["IF_ERRORID"], status["IF_ERRORSTR"], status["IF_ERRORPARAM"]}
 	}
 	return objs, encrypted, nil
 }

@@ -117,13 +117,20 @@ reference: read what a page sends before implementing a write.
 - Port forwarding rules keep their ID when another one is removed, and a new rule
   doesn't fill the gap. But after the rule with the highest ID is removed, the
   next new rule gets that ID.
-- DHCP reservations (`Bd1`) also keep their ID, and a new one doesn't fill a gap. Not
-  tried: whether the highest ID is used again. Names have at most 10 characters: the
-  page asks for 32, but divides that by 3.
+- DHCP reservations (`Bd1`) also keep their ID, and a new one doesn't fill a gap. The
+  highest ID is used again after its reservation is removed. The page allows names of
+  10 characters: it asks for 32, but divides that by 3. The router itself took 11 and
+  refused 32.
 - The RSA key differs per firmware, so it is read from the login page.
 - A reply names its encrypted fields in an `<encode>` tag after the object. They
   aren't always secrets: the DHCP settings encrypt addresses. `readPage` decrypts
   them, `read` does not.
+- A write must encrypt the same fields as the reply, all with one key, which goes in
+  the `encode` field. See `dhcpForm`.
+- The DHCP settings are written all together, including the router's address. The page
+  hides the domain, but sends it. The reservations survived every change tried: domain,
+  lease time, DNS and a range one address shorter. The page treats error `-1381` as
+  success and then loads the reservations again; it was never seen.
 - Secret fields are AES-encrypted. Values that are read use the page token as
   key, so they look different in every session. Values that are written use a
   random key, sent RSA-encrypted in the `encode` field.

@@ -51,28 +51,38 @@ func secretCipher(key, iv string) (cipher.Block, []byte, error) {
 	return block, v[:aes.BlockSize], err
 }
 
-// encryptSecret encrypts a form value with a one-time key. The second result
-// is that key, encrypted for the router, to send as the "encode" field.
-func encryptSecret(router *rsa.PublicKey, plain string) (value, encode string, err error) {
+// formKey is a one-time key for the encrypted values of one form.
+type formKey struct{ key, iv string }
+
+func newFormKey() (formKey, error) {
 	key, err := randomDigits(16)
 	if err != nil {
-		return "", "", err
+		return formKey{}, err
 	}
 	iv, err := randomDigits(16)
+	return formKey{key, iv}, err
+}
+
+// encrypt encrypts a form value. Like the router's page, it leaves an empty one
+// as it is.
+func (k formKey) encrypt(plain string) (string, error) {
+	block, iv, err := secretCipher(k.key, k.iv)
 	if err != nil {
-		return "", "", err
-	}
-	block, ivBytes, err := secretCipher(key, iv)
-	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	data := []byte(plain)
 	if rest := len(data) % aes.BlockSize; rest != 0 {
 		data = append(data, make([]byte, aes.BlockSize-rest)...)
 	}
-	cipher.NewCBCEncrypter(block, ivBytes).CryptBlocks(data, data)
-	encode, err = encryptRSA(router, key+"+"+iv)
-	return base64.StdEncoding.EncodeToString(data), encode, err
+	cipher.NewCBCEncrypter(block, iv).CryptBlocks(data, data)
+	return base64.StdEncoding.EncodeToString(data), nil
+}
+
+// field returns the key itself, encrypted for the router. It goes at the end of
+// the form.
+func (k formKey) field(router *rsa.PublicKey) (field, error) {
+	value, err := encryptRSA(router, k.key+"+"+k.iv)
+	return field{"encode", value}, err
 }
 
 // decryptSecret decrypts a value the router encrypted with the page's token.

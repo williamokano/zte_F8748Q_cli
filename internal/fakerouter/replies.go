@@ -52,10 +52,6 @@ var replies = map[string]map[string][]map[string]string{
 	"route_routetableipv6_lua.lua": {"OBJ_ROUTETABLE6_ID": {
 		{"DestIP": "fe80::", "PrefixLen": "64", "GWIP": "::", "Interface": "LAN"},
 	}},
-	"Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua": {"OBJ_Br0AndDhcpsHosCfg_ID": {{
-		"_InstID": "IGD", "ServerEnable": "1", "IPAddr": "192.0.2.1", "SubnetMask": "255.255.255.0", "MinAddress": "192.0.2.2",
-		"MaxAddress": "192.0.2.254", "LeaseTime": "86400", "DNSServer1": "192.0.2.1", "DNSServer2": "0.0.0.0", "DomainName": "home",
-	}}},
 	"dns_hostname_lua.lua": {"OBJ_DNSHOST_ID": {{"_InstID": "DEV.DNS.Host1", "HostName": "nas", "IPAddress": "192.0.2.30"}}},
 	"wlan_wps_lua.lua": {"OBJ_WPS_ID": {
 		{"_InstID": "DEV.WIFI.AP1.WPS", "Enable": "0", "WPSMode": "1"},
@@ -90,5 +86,5 @@ var replies = map[string]map[string][]map[string]string{
 // encrypted lists the fields that an endpoint encrypts, which it also names in
 // its reply.
 var encrypted = map[string][]string{
-	"Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua": {"IPAddr", "MinAddress", "MaxAddress", "DNSServer1", "DNSServer2"},
+	dhcp: {"IPAddr", "MinAddress", "MaxAddress", "DNSServer1", "DNSServer2"},
 }

@@ -203,17 +203,24 @@ func (c *Client) read(ctx context.Context, tag string, extra ...field) (objects,
 // readPage opens a page and returns the objects of one of its endpoints, with
 // the fields decrypted that the reply says are encrypted.
 func (c *Client) readPage(ctx context.Context, view, tag string) (objects, error) {
+	objs, _, err := c.readEncrypted(ctx, view, tag)
+	return objs, err
+}
+
+// readEncrypted is like readPage, but also returns the names of the encrypted
+// fields of each object. A change must encrypt the same ones.
+func (c *Client) readEncrypted(ctx context.Context, view, tag string) (objects, map[string][]string, error) {
 	token, err := c.openPage(ctx, view)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	reply, err := c.get(ctx, "menuData", tag)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	objs, encrypted, err := parseReply(reply)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", tag, err)
+		return nil, nil, fmt.Errorf("read %s: %w", tag, err)
 	}
 	for object, names := range encrypted {
 		c.log.Debug("decrypting", "endpoint", tag, "object", object, "fields", names)
@@ -223,12 +230,12 @@ func (c *Client) readPage(ctx context.Context, view, tag string) (objects, error
 					continue
 				}
 				if instance[name], err = decryptSecret(instance[name], token); err != nil {
-					return nil, fmt.Errorf("read %s, field %s: %w", tag, name, err)
+					return nil, nil, fmt.Errorf("read %s, field %s: %w", tag, name, err)
 				}
 			}
 		}
 	}
-	return objs, nil
+	return objs, encrypted, nil
 }
 
 // apply submits a change to a data endpoint.

@@ -59,3 +59,45 @@ func TestReservationMistakesDoNotLogIn(t *testing.T) {
 		}
 	}
 }
+
+func TestDHCPSet(t *testing.T) {
+	_, host := fakerouter.New(t)
+	setup(t, map[string]string{"ZTE_HOST": host, "ZTE_USERNAME": fakerouter.Username, "ZTE_PASSWORD": fakerouter.Password}, "")
+	for args, want := range map[string]string{
+		"--range 192.0.2.20-192.0.2.200": "Range 192.0.2.20 to 192.0.2.200",
+		"--lease-time 1d12h":             "Lease time 1d12h",
+		"--lease-time never":             "Lease time never ends",
+		"--dns 203.0.113.1,203.0.113.2":  "DNS 203.0.113.1, 203.0.113.2",
+		"--domain lan":                   "Domain lan",
+	} {
+		out := strings.Join(strings.Fields(runOnFake(t, strings.Fields("dhcp set "+args)...)), " ")
+		if !strings.Contains(out, want) || !strings.Contains(out, "Router 192.0.2.1 ") {
+			t.Errorf("%s: no %q in %q", args, want, out)
+		}
+	}
+}
+
+func TestDHCPSetMistakesDoNotLogIn(t *testing.T) {
+	setup(t, map[string]string{"ZTE_HOST": "h", "ZTE_USERNAME": "u", "ZTE_PASSWORD": "p"}, "")
+	for args, want := range map[string]string{
+		"":                             "nothing to change",
+		"--range 192.0.2.1":            "--range: expected",
+		"--range 192.0.2.9-192.0.2.2":  "range must be",
+		"--lease-time 5":               "--lease-time: expected",
+		"--lease-time -1h":             "--lease-time: expected",
+		"--lease-time 1.5s":            "--lease-time: expected",
+		"--lease-time xd":              "--lease-time: expected",
+		"--lease-time 10s":             "lease time must be",
+		"--dns=":                       "one or two",
+		"--dns nas":                    "must be IPv4",
+		"--domain a_b":                 "domain must be",
+		"--lease-time 65000d":          "lease time must be",
+		"192.0.2.2-192.0.2.9":          "too many arguments",
+		"--dns 192.0.2.1 --domain a/b": "domain must be",
+	} {
+		r := runCLI(t, "", nil, append([]string{"dhcp", "set"}, strings.Fields(args)...)...)
+		if r.err == nil || !strings.Contains(r.err.Error(), want) || r.logins != 0 {
+			t.Errorf("%s: got %v and %d logins, want %q", args, r.err, r.logins, want)
+		}
+	}
+}

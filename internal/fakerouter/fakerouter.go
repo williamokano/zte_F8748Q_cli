@@ -48,6 +48,10 @@ type Router struct {
 	Stations     []map[string]string // devices connected over WiFi
 	PortForwards []map[string]string
 	Reservations []map[string]string
+	DHCP         map[string]string
+	// OnDHCPWrite runs after a change of DHCP and returns the error ID to reply with,
+	// if any.
+	OnDHCPWrite func() string
 }
 
 // New starts a router on this computer and returns its address.
@@ -90,6 +94,11 @@ func New(t *testing.T) (*Router, string) {
 		},
 		Reservations: []map[string]string{
 			{"_InstID": "DEV.V4DP.Sr.Pl1.Bd1", "Name": "nas", "MACAddr": "00:00:5e:00:53:30", "IPAddr": "192.0.2.30"},
+		},
+		DHCP: map[string]string{
+			"_InstID": "IGD", "ServerEnable": "1", "IPAddr": "192.0.2.1", "SubMask": "255.255.255.0", "SubnetMask": "255.255.255.0",
+			"MinAddress": "192.0.2.2", "MaxAddress": "192.0.2.254", "LeaseTime": "86400", "DnsServerSource": "0",
+			"DNSServer1": "192.0.2.1", "DNSServer2": "0.0.0.0", "DomainName": "home",
 		},
 		Passwords: map[string]string{"AP1": "home-pass-1", "AP3": "guest & pass+1", "AP5": "home-pass-1"},
 	}
@@ -174,6 +183,11 @@ func (r *Router) read(w io.Writer, tag string) {
 			object, list, _ := r.list(tag)
 			objs[object] = *list
 		}
+	case dhcp:
+		if !r.Empty {
+			objs["OBJ_Br0AndDhcpsHosCfg_ID"] = []map[string]string{r.DHCP}
+			objs["OBJ_LANDNS_ID"] = []map[string]string{{"_InstID": "IGD", "Ipv4DnsOrigin": "1", "IPv4AssignLANIP": "0"}}
+		}
 	default:
 		reply, ok := replies[tag]
 		if !ok {
@@ -197,7 +211,7 @@ func (r *Router) read(w io.Writer, tag string) {
 			io.WriteString(w, "</Instance>")
 		}
 		fmt.Fprintf(w, "</%s>", name)
-		if fields := encrypted[tag]; fields != nil {
+		if fields := encrypted[tag]; fields != nil && name != "OBJ_LANDNS_ID" {
 			fmt.Fprintf(w, "<encode>%s</encode>", strings.Join(fields, ","))
 		}
 	}
@@ -223,6 +237,14 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 		return
 	case isList:
 		r.writeList(list, prefix, form)
+	case tag == dhcp:
+		r.writeDHCP(form)
+		if r.OnDHCPWrite != nil {
+			if id := r.OnDHCPWrite(); id != "" {
+				fmt.Fprintf(w, "<r><IF_ERRORID>%s</IF_ERRORID><IF_ERRORSTR>made up</IF_ERRORSTR></r>", id)
+				return
+			}
+		}
 	case tag == "wlan_wlansssidconf_lua.lua":
 		for _, ap := range r.APs {
 			if ap["_InstID"] != form.Get("_InstID") {
@@ -234,7 +256,7 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 				}
 			}
 			if form.Get("_PSKCONIG") == "Y" {
-				r.Passwords[strings.TrimPrefix(ap["_InstID"], "DEV.WIFI.")] = r.password(form)
+				r.Passwords[strings.TrimPrefix(ap["_InstID"], "DEV.WIFI.")] = r.decrypt(form, "KeyPassphrase")
 			}
 		}
 	default:
@@ -246,6 +268,7 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 const (
 	portForwards = "firewall_portforwarding_lua.lua"
 	reservations = "Localnet_LanMgrIpv4_DHCPStaticRule_lua.lua"
+	dhcp         = "Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua"
 )
 
 // list returns the object name, entries and ID prefix of an endpoint that lists
@@ -261,8 +284,7 @@ func (r *Router) list(tag string) (object string, entries *[]map[string]string, 
 }
 
 // writeList keeps the IDs of other entries. A new entry doesn't fill a gap in the
-// numbers, but the highest number is used again after its entry is removed. That last part was only
-// seen with port forwarding rules.
+// numbers, but the highest number is used again after its entry is removed.
 func (r *Router) writeList(list *[]map[string]string, prefix string, form url.Values) {
 	id := form.Get("_InstID")
 	i := slices.IndexFunc(*list, func(entry map[string]string) bool { return entry["_InstID"] == id })
@@ -293,6 +315,21 @@ func (r *Router) writeList(list *[]map[string]string, prefix string, form url.Va
 	}
 }
 
+func (r *Router) writeDHCP(form url.Values) {
+	for name := range r.DHCP {
+		if !form.Has(name) {
+			if form.Get("DnsServerSource") != "1" || !strings.HasPrefix(name, "DNSServer") {
+				r.t.Errorf("DHCP change without %s", name)
+			}
+			continue
+		}
+		r.DHCP[name] = form.Get(name)
+		if slices.Contains(encrypted[dhcp], name) {
+			r.DHCP[name] = r.decrypt(form, name)
+		}
+	}
+}
+
 func (r *Router) decryptRSA(value string) string {
 	data, _ := base64.StdEncoding.DecodeString(value)
 	plain, err := rsa.DecryptPKCS1v15(nil, r.key, data)
@@ -302,10 +339,10 @@ func (r *Router) decryptRSA(value string) string {
 	return string(plain)
 }
 
-func (r *Router) password(form url.Values) string {
+func (r *Router) decrypt(form url.Values, name string) string {
 	key, iv, _ := strings.Cut(r.decryptRSA(form.Get("encode")), "+")
 	k, v := sha256.Sum256([]byte(key)), sha256.Sum256([]byte(iv))
-	data, _ := base64.StdEncoding.DecodeString(form.Get("KeyPassphrase"))
+	data, _ := base64.StdEncoding.DecodeString(form.Get(name))
 	block, _ := aes.NewCipher(k[:])
 	cipher.NewCBCDecrypter(block, v[:16]).CryptBlocks(data, data)
 	return strings.TrimRight(string(data), "\x00")

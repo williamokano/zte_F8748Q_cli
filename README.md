@@ -42,6 +42,8 @@ zte_F8748Q_cli port-forward remove PtMapping1
 zte_F8748Q_cli dhcp reservation add --name printer --mac 00:00:5e:00:53:30 --ip 192.168.1.30
 zte_F8748Q_cli dhcp reservation set Bd1 --ip 192.168.1.31
 zte_F8748Q_cli dhcp reservation remove Bd1
+zte_F8748Q_cli dhcp set --range 192.168.1.20-192.168.1.200 --lease-time 12h
+zte_F8748Q_cli dhcp set --dns 192.168.1.1,192.168.1.30 --domain home
 ```
 
 These only read, and take `--json`:
@@ -110,6 +112,19 @@ keeps the port number, unless you say otherwise: see `port-forward add --help`.
 `set` changes only what you give it, and `--source anywhere` removes a limit on who
 can connect. If `add` fails, list the rules before trying again, because the rule
 may have been added.
+
+### DHCP settings
+
+`dhcp set` changes only what you give it. `--dns` takes one or two servers, which
+replace the current ones, and turns off the use of your provider's servers.
+`--lease-time` takes a time such as `45m`, `12h` or `7d`, or `never`. The range can't
+leave out an address that is reserved. Devices get the new settings when they renew
+their address or connect again.
+
+The router only accepts all DHCP settings together, so the command also sends back
+those you didn't change, including the router's own address. It stops if it can't
+read one of them, and checks all settings and reservations afterwards. Turning DHCP
+on or off, the router's address, the netmask and IPv6 can't be changed.
 
 ### Fixed addresses
 

@@ -21,4 +21,5 @@
 - [x] Live check of on/off, `udp`, `tcp+udp`, port ranges and source limits (all restored)
 - [x] The highest port forward ID is used again after its rule is removed
 - [x] `dhcp reservation add|set|remove` (#11), with a live check: IDs stay the same, gaps are not filled (all restored)
+- [x] `dhcp set` for range, lease time, DNS and domain (#25), with a live check of each (all restored). Left out: on/off, router address, netmask, IPv6
 - [ ] Unknown: does band steering link AP1/AP5/AP9 when one is changed?

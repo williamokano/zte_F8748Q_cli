@@ -281,11 +281,19 @@ func (c *Client) wifiForm(current wifiConfig, update WiFiUpdate) ([]field, error
 		if want.password == "" {
 			return nil, errors.New("could not read the current password, which must be sent back")
 		}
-		value, encode, err := encryptSecret(c.key, want.password)
+		key, err := newFormKey()
 		if err != nil {
 			return nil, err
 		}
-		form = append(form, field{"KeyPassphrase", value}, field{"encode", encode})
+		value, err := key.encrypt(want.password)
+		if err != nil {
+			return nil, err
+		}
+		encode, err := key.field(c.key)
+		if err != nil {
+			return nil, err
+		}
+		form = append(form, field{"KeyPassphrase", value}, encode)
 	}
 	return form, nil
 }
