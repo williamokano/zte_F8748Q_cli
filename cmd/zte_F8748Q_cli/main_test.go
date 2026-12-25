@@ -208,6 +208,35 @@ func TestWiFiSet(t *testing.T) {
 	}
 }
 
+func TestWiFiListWarnsAboutLocks(t *testing.T) {
+	router, host := fakerouter.New(t)
+	setup(t, map[string]string{"ZTE_HOST": host, "ZTE_USERNAME": fakerouter.Username, "ZTE_PASSWORD": fakerouter.Password}, "")
+	for _, steering := range []bool{true, false} {
+		router.BandSteering = steering
+		var out, logs bytes.Buffer
+		a := &app{in: strings.NewReader(""), out: &out, errOut: &logs, connect: connectRouter}
+		if err := a.run(context.Background(), []string{"wifi", "list"}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), "no (band steering)") != steering || strings.Contains(logs.String(), "ids=AP5,AP9") != steering {
+			t.Errorf("steering %v: output %q, logs %q", steering, out.String(), logs.String())
+		}
+	}
+}
+
+func TestWiFiSetOptions(t *testing.T) {
+	setup(t, map[string]string{"ZTE_HOST": "h", "ZTE_USERNAME": "u", "ZTE_PASSWORD": "p"}, "")
+	r := runCLI(t, "", nil, "wifi", "set", "AP3", "--hidden", "--isolated=false", "--max-clients", "10", "--security", "wpa2+wpa3")
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	u := r.update
+	if u.Hidden == nil || !*u.Hidden || u.Isolated == nil || *u.Isolated || u.MaxClients == nil || *u.MaxClients != 10 ||
+		u.Security == nil || *u.Security != "wpa2+wpa3" || u.Enabled != nil || u.SSID != nil || u.Password != nil {
+		t.Errorf("got %+v", u)
+	}
+}
+
 func TestMistakesDoNotLogIn(t *testing.T) {
 	full := map[string]string{"ZTE_HOST": "h", "ZTE_USERNAME": "u", "ZTE_PASSWORD": "p"}
 	tests := []struct {
@@ -227,6 +256,9 @@ func TestMistakesDoNotLogIn(t *testing.T) {
 		{"different entries", full, "", []string{"password1", "password2"}, "wifi set AP3 --wifi-password", "differ"},
 		{"short WiFi password", full, "", nil, "wifi set AP3 --wifi-password=short", "8 to 63"},
 		{"bad ID", full, "", nil, "wifi on Guest", "invalid WiFi ID"},
+		{"too many clients", full, "", nil, "wifi set AP3 --max-clients 33", "1 to 32"},
+		{"no clients", full, "", nil, "wifi set AP3 --max-clients 0", "1 to 32"},
+		{"open network", full, "", nil, "wifi set AP3 --security none", "one of wpa2"},
 		{"no change", full, "", nil, "wifi set AP3", "nothing to change"},
 		{"bad log level", full, "", nil, "wifi list --log-level loud", "invalid log level"},
 		{"unknown domain", full, "", nil, "foo", "unknown command"},
@@ -415,7 +447,7 @@ func TestEndToEnd(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &networks); err != nil {
 		t.Fatal(err)
 	}
-	if len(networks) != 4 || networks[1].SSID != "New & name" || networks[1].Enabled {
+	if len(networks) != 5 || networks[1].SSID != "New & name" || networks[1].Enabled {
 		t.Errorf("got %+v", networks)
 	}
 }

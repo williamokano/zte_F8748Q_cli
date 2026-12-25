@@ -24,4 +24,9 @@
 - [x] `dhcp set` for range, lease time, DNS and domain (#25), with a live check of each (all restored). Left out: on/off, router address, netmask, IPv6
 - [x] Reservation names: the router takes 30 bytes, its page only 10 characters
 - [x] `dns host add|remove` (#12), with a live check, and `dns host list` corrected: it always was empty
-- [ ] Unknown: does band steering link AP1/AP5/AP9 when one is changed?
+- [x] `wifi set --hidden|--isolated|--max-clients|--security` (#14), with a live check of each on AP3 (all restored). Left out: types without a password. `wpa+wpa2` and `wpa3` were not tried live
+- [x] `AP5` and `AP9` are refused while band steering is on, like in the page. A client limit on AP1 isn't copied to them
+- [x] Live check: band steering copies the name and password of AP1 to AP5 and AP9 (all restored)
+- [x] `wifi list` shows which networks can't be changed, and why
+- [ ] Unknown: does band steering also copy hidden, isolated, security and on/off?
+- [ ] Unknown: how band steering is turned off. The web pages have no switch for it

@@ -42,7 +42,9 @@ type Router struct {
 	Writes       []url.Values
 	LoggedIn     bool
 	Locked       int
-	IgnoreWrites bool // accept writes without applying them
+	IgnoreWrites bool   // accept writes without applying them
+	BandSteering bool   // copies the name and password of AP1 to AP5 and AP9
+	MLOSSID      string // the networks that MLO uses, or "" when it is off
 	Firmware     string
 	Empty        bool                // endpoints in replies.go have no data
 	Stations     []map[string]string // devices connected over WiFi
@@ -74,6 +76,7 @@ func New(t *testing.T) (*Router, string) {
 			ap(3, "RD1", "Guest", "1", "WPA2_PSK_AES"),
 			ap(5, "RD2", "Home", "1", "WPA2_PSK_AES"),
 			ap(6, "RD2", "Cafe", "0", "None"),
+			ap(9, "RD3", "Home", "1", "WPA3_SAE_AES"),
 		},
 		Stations: []map[string]string{
 			{
@@ -102,7 +105,7 @@ func New(t *testing.T) (*Router, string) {
 			"MinAddress": "192.0.2.2", "MaxAddress": "192.0.2.254", "LeaseTime": "86400", "DnsServerSource": "0",
 			"DNSServer1": "192.0.2.1", "DNSServer2": "0.0.0.0", "DomainName": "home",
 		},
-		Passwords: map[string]string{"AP1": "home-pass-1", "AP3": "guest & pass+1", "AP5": "home-pass-1"},
+		Passwords: map[string]string{"AP1": "home-pass-1", "AP3": "guest & pass+1", "AP5": "home-pass-1", "AP9": "home-pass-1"},
 	}
 	server := httptest.NewTLSServer(r)
 	t.Cleanup(server.Close)
@@ -152,6 +155,15 @@ func (r *Router) read(w io.Writer, tag string) {
 	switch tag {
 	case "wlan_wlansssidconf_lua.lua":
 		objs["OBJ_WLANAP_ID"] = r.APs
+		steer, mlo := "0", "0"
+		if r.BandSteering {
+			steer = "1"
+		}
+		if r.MLOSSID != "" {
+			mlo = "1"
+		}
+		objs["OBJ_MAP_MASTER_ID"] = []map[string]string{{"_InstID": "IGD", "EnBandSteer": steer}}
+		objs["OBJ_WLANMLO_ID"] = []map[string]string{{"_InstID": "IGD", "MloEnable": mlo, "MLOSSID": r.MLOSSID}}
 		for id, password := range r.Passwords {
 			objs["OBJ_WLANPSK_ID"] = append(objs["OBJ_WLANPSK_ID"],
 				map[string]string{"_InstID": "DEV.WIFI." + id + ".PSK1", "KeyPassphrase": EncryptForPage(password)})
@@ -252,13 +264,28 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 			if ap["_InstID"] != form.Get("_InstID") {
 				continue
 			}
-			for _, name := range []string{"Enable", "ESSID"} {
+			for _, name := range []string{"Enable", "ESSID", "ESSIDHideEnable", "VapIsolationEnable", "MaxUserNum", "WebSecType"} {
 				if form.Has(name) {
 					ap[name] = form.Get(name)
 				}
 			}
+			// The page sends the old BeaconType, and the router corrects it.
+			switch form.Get("WebSecType") {
+			case "WPA2_PSK_AES":
+				ap["BeaconType"] = "11i"
+			case "WPA2_PSK_WPA3_SAE_AES":
+				ap["BeaconType"] = "11iandWPA3"
+			}
 			if form.Get("_PSKCONIG") == "Y" {
 				r.Passwords[strings.TrimPrefix(ap["_InstID"], "DEV.WIFI.")] = r.decrypt(form, "KeyPassphrase")
+			}
+		}
+		if r.BandSteering && form.Get("_InstID") == "DEV.WIFI.AP1" && form.Has("ESSID") {
+			for _, ap := range r.APs {
+				if id := strings.TrimPrefix(ap["_InstID"], "DEV.WIFI."); id == "AP5" || id == "AP9" {
+					ap["ESSID"] = form.Get("ESSID")
+					r.Passwords[id] = r.Passwords["AP1"]
+				}
 			}
 		}
 	default:

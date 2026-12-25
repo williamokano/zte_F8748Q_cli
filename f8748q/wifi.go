@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -22,6 +25,8 @@ type WiFi struct {
 	SSID        string `json:"ssid"`
 	Enabled     bool   `json:"enabled"`
 	Hidden      bool   `json:"hidden"`
+	Isolated    bool   `json:"isolated"` // its devices can't reach each other
+	MaxClients  int    `json:"max_clients"`
 	Security    string `json:"security"`
 	Radio       string `json:"radio"`
 	RadioOn     bool   `json:"radio_on"`
@@ -33,7 +38,16 @@ type WiFi struct {
 	Clients     int    `json:"clients"`
 	RxBytes     int64  `json:"rx_bytes"`
 	TxBytes     int64  `json:"tx_bytes"`
+	// LockedBy is BandSteering or MLO when that feature controls the network, so that
+	// UpdateWiFi refuses to change it, and empty otherwise.
+	LockedBy string `json:"locked_by,omitempty"`
 }
+
+// The features that can lock a network.
+const (
+	BandSteering = "band steering"
+	MLO          = "MLO"
+)
 
 // ListWiFi returns every slot, in the router's order.
 func (c *Client) ListWiFi(ctx context.Context) ([]WiFi, error) {
@@ -78,6 +92,8 @@ func (c *Client) ListWiFi(ctx context.Context) ([]WiFi, error) {
 			SSID:        ap["ESSID"],
 			Enabled:     ap["Enable"] == "1",
 			Hidden:      ap["ESSIDHideEnable"] == "1",
+			Isolated:    ap["VapIsolationEnable"] == "1",
+			MaxClients:  int(c.number(ap, "MaxUserNum")),
 			Security:    ap["WebSecType"],
 			Radio:       strings.TrimPrefix(radioID, instPrefix),
 			RadioOn:     driver["RealRF"] == "1",
@@ -89,6 +105,7 @@ func (c *Client) ListWiFi(ctx context.Context) ([]WiFi, error) {
 			Clients:     clients[id],
 			RxBytes:     c.number(driver, "TotalBytesReceived"),
 			TxBytes:     c.number(driver, "TotalBytesSent"),
+			LockedBy:    lockedBy(config, strings.TrimPrefix(id, instPrefix)),
 		})
 	}
 	if len(list) == 0 {
@@ -99,14 +116,46 @@ func (c *Client) ListWiFi(ctx context.Context) ([]WiFi, error) {
 
 // WiFiUpdate holds the settings to change; nil fields are left alone.
 type WiFiUpdate struct {
-	Enabled  *bool
-	SSID     *string
-	Password *string
+	Enabled    *bool
+	SSID       *string
+	Password   *string
+	Hidden     *bool
+	Isolated   *bool
+	MaxClients *int
+	Security   *string // one of SecurityNames
+}
+
+// securities maps the names for WiFiUpdate to the router's. The types without a
+// password are left out on purpose, so that no network is opened by mistake.
+var securities = []struct{ name, value string }{
+	{"wpa2", "WPA2_PSK_AES"},
+	{"wpa+wpa2", "WPA_WPA2_PSK_AES"},
+	{"wpa2+wpa3", "WPA2_PSK_WPA3_SAE_AES"},
+	{"wpa3", "WPA3_SAE_AES"},
+}
+
+// SecurityNames returns the security types that WiFiUpdate accepts.
+func SecurityNames() []string {
+	var names []string
+	for _, s := range securities {
+		names = append(names, s.name)
+	}
+	return names
+}
+
+// securityValue returns the router's name for a security type, or "".
+func securityValue(name string) string {
+	for _, s := range securities {
+		if s.name == name {
+			return s.value
+		}
+	}
+	return ""
 }
 
 // Validate checks the update without contacting the router.
 func (u WiFiUpdate) Validate() error {
-	if u.Enabled == nil && u.SSID == nil && u.Password == nil {
+	if u == (WiFiUpdate{}) {
 		return errors.New("nothing to change")
 	}
 	if u.SSID != nil && (len(*u.SSID) < 1 || len(*u.SSID) > 32 || !printableASCII(*u.SSID)) {
@@ -114,6 +163,12 @@ func (u WiFiUpdate) Validate() error {
 	}
 	if u.Password != nil && (len(*u.Password) < 8 || len(*u.Password) > 63 || !printableASCII(*u.Password)) {
 		return errors.New("password must be 8 to 63 printable ASCII characters")
+	}
+	if u.MaxClients != nil && (*u.MaxClients < 1 || *u.MaxClients > 32) {
+		return errors.New("the maximum number of clients must be 1 to 32")
+	}
+	if u.Security != nil && securityValue(*u.Security) == "" {
+		return fmt.Errorf("security must be one of %s", strings.Join(SecurityNames(), ", "))
 	}
 	return nil
 }
@@ -129,6 +184,18 @@ func (u WiFiUpdate) names() []string {
 	}
 	if u.Password != nil {
 		names = append(names, "password")
+	}
+	if u.Hidden != nil {
+		names = append(names, "hidden")
+	}
+	if u.Isolated != nil {
+		names = append(names, "isolated")
+	}
+	if u.MaxClients != nil {
+		names = append(names, "max clients")
+	}
+	if u.Security != nil {
+		names = append(names, "security")
 	}
 	return names
 }
@@ -161,6 +228,12 @@ func (c *Client) UpdateWiFi(ctx context.Context, id string, update WiFiUpdate) e
 	if err != nil {
 		return err
 	}
+	if current.lockedBy == BandSteering {
+		return fmt.Errorf("%s can't be changed while band steering is on: it takes its name and password from AP1", id)
+	}
+	if current.lockedBy != "" {
+		return fmt.Errorf("%s can't be changed on its own while %s is on", id, current.lockedBy)
+	}
 	fields, err := c.wifiForm(current, update)
 	if err != nil {
 		return fmt.Errorf("%s: %w", id, err)
@@ -188,13 +261,15 @@ func (c *Client) UpdateWiFi(ctx context.Context, id string, update WiFiUpdate) e
 
 // wifiState is the part of a slot that UpdateWiFi can change.
 type wifiState struct {
-	enabled        bool
-	ssid, password string
+	enabled, hidden, isolated bool
+	ssid, password            string
+	maxClients, security      string // as the router writes them
 }
 
 type wifiConfig struct {
-	state wifiState
-	ap    map[string]string
+	state    wifiState
+	ap       map[string]string
+	lockedBy string // the feature that controls this slot, if any
 }
 
 func (w wifiConfig) with(u WiFiUpdate) wifiState {
@@ -208,13 +283,56 @@ func (w wifiConfig) with(u WiFiUpdate) wifiState {
 	if u.Password != nil {
 		s.password = *u.Password
 	}
+	if u.Hidden != nil {
+		s.hidden = *u.Hidden
+	}
+	if u.Isolated != nil {
+		s.isolated = *u.Isolated
+	}
+	if u.MaxClients != nil {
+		s.maxClients = strconv.Itoa(*u.MaxClients)
+	}
+	if u.Security != nil {
+		s.security = securityValue(*u.Security)
+	}
 	return s
 }
 
 // usesPassword is false for open networks, OWE and WEP.
-func (w wifiConfig) usesPassword() bool {
-	security := w.ap["WebSecType"]
-	return strings.Contains(security, "PSK") || strings.Contains(security, "SAE")
+func (s wifiState) usesPassword() bool {
+	return strings.Contains(s.security, "PSK") || strings.Contains(s.security, "SAE")
+}
+
+// mloSlots lists the slots that MLO controls, by the value of MLOSSID.
+var mloSlots = map[string][]string{
+	"1": {"AP5", "AP9"},
+	"2": {"AP6", "AP10"},
+	"3": {"AP5", "AP9", "AP6", "AP10"},
+	"4": {"AP7", "AP11"},
+	"5": {"AP5", "AP9", "AP7", "AP11"},
+}
+
+// lockedBy returns the feature for which the router's page refuses changes to a
+// slot, or "".
+func lockedBy(objs objects, id string) string {
+	for _, master := range objs["OBJ_MAP_MASTER_ID"] {
+		if master["EnBandSteer"] == "1" && (id == "AP5" || id == "AP9") {
+			return BandSteering
+		}
+	}
+	for _, mlo := range objs["OBJ_WLANMLO_ID"] {
+		if mlo["MloEnable"] == "1" && slices.Contains(mloSlots[mlo["MLOSSID"]], id) {
+			return MLO
+		}
+	}
+	return ""
+}
+
+func onOff(on bool) string {
+	if on {
+		return "1"
+	}
+	return "0"
 }
 
 func (c *Client) wifiConfig(ctx context.Context, id string) (wifiConfig, error) {
@@ -230,7 +348,10 @@ func (c *Client) wifiConfig(ctx context.Context, id string) (wifiConfig, error) 
 	if ap == nil {
 		return wifiConfig{}, fmt.Errorf("router has no WiFi %s", id)
 	}
-	cfg := wifiConfig{ap: ap, state: wifiState{enabled: ap["Enable"] == "1", ssid: ap["ESSID"]}}
+	cfg := wifiConfig{ap: ap, lockedBy: lockedBy(objs, id), state: wifiState{
+		enabled: ap["Enable"] == "1", ssid: ap["ESSID"], hidden: ap["ESSIDHideEnable"] == "1",
+		isolated: ap["VapIsolationEnable"] == "1", maxClients: ap["MaxUserNum"], security: ap["WebSecType"],
+	}}
 	if secret := objs.find("OBJ_WLANPSK_ID", instPrefix+id+".PSK1")["KeyPassphrase"]; secret != "" {
 		if cfg.state.password, err = decryptSecret(secret, token); err != nil {
 			return wifiConfig{}, err
@@ -242,27 +363,40 @@ func (c *Client) wifiConfig(ctx context.Context, id string) (wifiConfig, error) 
 // wifiForm builds the form for an update, or nil if nothing would change.
 func (c *Client) wifiForm(current wifiConfig, update WiFiUpdate) ([]field, error) {
 	want := current.with(update)
-	enable := field{"Enable", "0"}
-	if want.enabled {
-		enable.value = "1"
-	}
+	enable := field{"Enable", onOff(want.enabled)}
 	instance := field{"_InstID", current.ap["_InstID"]}
 
 	// A new password is always written, even if it equals the current one.
-	if update.Password == nil && want.ssid == current.state.ssid {
-		if want.enabled == current.state.enabled {
+	if update.Password == nil {
+		if want == current.state {
 			return nil, nil
 		}
-		return []field{enable, instance}, nil // what the page's on/off switch sends
+		onlySwitched := current.state
+		onlySwitched.enabled = want.enabled
+		if want == onlySwitched {
+			return []field{enable, instance}, nil // what the page's on/off switch sends
+		}
 	}
 
-	if update.Password != nil && !current.usesPassword() {
-		return nil, fmt.Errorf("security is %q, which has no password", current.ap["WebSecType"])
+	if update.Password != nil && !want.usesPassword() {
+		return nil, fmt.Errorf("security is %q, which has no password", want.security)
 	}
+	if want.usesPassword() && !current.state.usesPassword() && update.Password == nil {
+		return nil, errors.New("the network has no password yet, so changing its security needs one")
+	}
+	if update.Security != nil && current.ap["WLANViewName"] == instPrefix+"RD3" && *update.Security != "wpa3" {
+		return nil, errors.New("6 GHz networks only support wpa3")
+	}
+	// The page sends the other security fields unchanged, even for another type.
+	ap := maps.Clone(current.ap)
+	ap["WebSecType"] = want.security
+	ap["ESSIDHideEnable"] = onOff(want.hidden)
+	ap["VapIsolationEnable"] = onOff(want.isolated)
+	ap["MaxUserNum"] = want.maxClients
 	// Like the page's Apply button: resend the current settings, including the
 	// existing password, so that the router doesn't reset any of them.
 	form := []field{enable, instance, {"_WEPCONIG", "N"}}
-	if current.usesPassword() {
+	if want.usesPassword() {
 		form = append(form, field{"_PSKCONIG", "Y"}, field{"_InstID_PSK", instance.value + ".PSK1"})
 	} else {
 		form = append(form, field{"_PSKCONIG", "N"})
@@ -272,12 +406,12 @@ func (c *Client) wifiForm(current wifiConfig, update WiFiUpdate) ([]field, error
 		"11iEncryptType", "WPA3AuthMode", "WPA3EncryptType", "ESSIDHideEnable", "WEPKeyIndex",
 		"VapIsolationEnable", "MaxUserNum",
 	} {
-		if value, ok := current.ap[name]; ok {
+		if value, ok := ap[name]; ok {
 			form = append(form, field{name, value})
 		}
 	}
 	form = append(form, field{"ESSID", want.ssid})
-	if current.usesPassword() {
+	if want.usesPassword() {
 		if want.password == "" {
 			return nil, errors.New("could not read the current password, which must be sent back")
 		}

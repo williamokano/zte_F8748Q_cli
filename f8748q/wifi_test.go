@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"log/slog"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -98,10 +100,26 @@ func TestListWiFi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := WiFi{ID: "AP3", SSID: "Guest", Enabled: true, Security: "WPA2_PSK_AES", Radio: "RD1", RadioOn: true,
+	want := WiFi{ID: "AP3", SSID: "Guest", Enabled: true, MaxClients: 32, Security: "WPA2_PSK_AES", Radio: "RD1", RadioOn: true,
 		Band: "2.4GHz", Channel: 6, AutoChannel: true, Width: "20MHz", Standard: "b,g,n,ax,be", Clients: 2, TxBytes: 42}
-	if len(list) != 4 || list[1] != want {
+	if len(list) != 5 || list[1] != want {
 		t.Errorf("got %+v", list)
+	}
+}
+
+func TestListWiFiShowsLocks(t *testing.T) {
+	router, cfg := newFakeRouter(t)
+	router.BandSteering, router.MLOSSID = true, "2"
+	list, err := login(t, cfg).ListWiFi(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, n := range list {
+		got[n.ID] = n.LockedBy
+	}
+	if want := map[string]string{"AP1": "", "AP3": "", "AP5": BandSteering, "AP6": MLO, "AP9": BandSteering}; !maps.Equal(got, want) {
+		t.Errorf("got %v", got)
 	}
 }
 
@@ -120,7 +138,7 @@ func TestUpdateWiFi(t *testing.T) {
 		{"rename keeps password", "ap3", WiFiUpdate{SSID: ptr("New & name+1")}, "New & name+1", "1", "guest & pass+1", 1, false},
 		{"password", "AP3", WiFiUpdate{Password: ptr("exactly 16 chars")}, "Guest", "1", "exactly 16 chars", 1, false},
 		{"same password is written", "AP3", WiFiUpdate{Password: ptr("guest & pass+1")}, "Guest", "1", "guest & pass+1", 1, false},
-		{"everything", "AP3", WiFiUpdate{ptr(false), ptr("X"), ptr("p@ss=w%rd é"[:9])}, "X", "0", "p@ss=w%rd", 1, false},
+		{"everything", "AP3", WiFiUpdate{Enabled: ptr(false), SSID: ptr("X"), Password: ptr("p@ss=w%rd é"[:9])}, "X", "0", "p@ss=w%rd", 1, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -145,6 +163,80 @@ func TestUpdateWiFi(t *testing.T) {
 	}
 }
 
+func TestUpdateWiFiOptions(t *testing.T) {
+	tests := []struct {
+		name, id string
+		update   WiFiUpdate
+		field    string
+		want     string
+		password string
+	}{
+		{"hidden", "AP3", WiFiUpdate{Hidden: ptr(true)}, "ESSIDHideEnable", "1", "guest & pass+1"},
+		{"isolated", "AP3", WiFiUpdate{Isolated: ptr(true)}, "VapIsolationEnable", "1", "guest & pass+1"},
+		{"max clients", "AP3", WiFiUpdate{MaxClients: ptr(31)}, "MaxUserNum", "31", "guest & pass+1"},
+		{"security", "AP3", WiFiUpdate{Security: ptr("wpa2+wpa3")}, "WebSecType", "WPA2_PSK_WPA3_SAE_AES", "guest & pass+1"},
+		{"open to WPA2", "AP6", WiFiUpdate{Security: ptr("wpa2"), Password: ptr("new-password")}, "WebSecType", "WPA2_PSK_AES", "new-password"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			router, cfg := newFakeRouter(t)
+			i := slices.IndexFunc(router.APs, func(ap map[string]string) bool { return ap["_InstID"] == "DEV.WIFI."+tt.id })
+			want := maps.Clone(router.APs[i])
+			want[tt.field] = tt.want
+			if tt.want == "WPA2_PSK_WPA3_SAE_AES" {
+				want["BeaconType"] = "11iandWPA3"
+			}
+			if err := login(t, cfg).UpdateWiFi(context.Background(), tt.id, tt.update); err != nil {
+				t.Fatal(err)
+			}
+			if got := router.APs[i]; !maps.Equal(got, want) || router.Passwords[tt.id] != tt.password {
+				t.Errorf("got %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestControlledWiFiIsRefused(t *testing.T) {
+	tests := []struct {
+		id, mlo  string
+		steering bool
+		want     string
+	}{
+		{"AP5", "", true, "band steering"},
+		{"AP9", "", true, "band steering"},
+		{"AP5", "1", false, "MLO"},
+		{"AP6", "2", false, "MLO"},
+		{"AP1", "1", true, ""},
+		{"AP5", "2", false, ""},
+		{"AP5", "", false, ""},
+	}
+	for _, tt := range tests {
+		router, cfg := newFakeRouter(t)
+		router.BandSteering, router.MLOSSID = tt.steering, tt.mlo
+		err := login(t, cfg).UpdateWiFi(context.Background(), tt.id, WiFiUpdate{Enabled: ptr(tt.id == "AP6")})
+		if tt.want == "" {
+			if err != nil {
+				t.Errorf("%+v: %v", tt, err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), tt.want) || len(router.Writes) != 0 {
+			t.Errorf("%+v: got %v, %d writes", tt, err, len(router.Writes))
+		}
+	}
+}
+
+func TestBandSteeringCopiesNameAndPassword(t *testing.T) {
+	router, cfg := newFakeRouter(t)
+	router.BandSteering = true
+	if err := login(t, cfg).UpdateWiFi(context.Background(), "AP1", WiFiUpdate{SSID: ptr("New"), Password: ptr("new-password")}); err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range map[int]string{0: "AP1", 2: "AP5", 4: "AP9"} {
+		if router.APs[i]["ESSID"] != "New" || router.Passwords[id] != "new-password" {
+			t.Errorf("%s was not changed", id)
+		}
+	}
+}
+
 func TestUpdateWiFiErrors(t *testing.T) {
 	tests := []struct {
 		name, id string
@@ -157,6 +249,10 @@ func TestUpdateWiFiErrors(t *testing.T) {
 		{"short password", "AP3", WiFiUpdate{Password: ptr("short")}, "8 to 63"},
 		{"long SSID", "AP3", WiFiUpdate{SSID: ptr(strings.Repeat("x", 33))}, "1 to 32"},
 		{"open network", "AP6", WiFiUpdate{Password: ptr("long enough")}, "no password"},
+		{"open network to WPA2", "AP6", WiFiUpdate{Security: ptr("wpa2")}, "needs one"},
+		{"unknown security", "AP3", WiFiUpdate{Security: ptr("open")}, "must be one of"},
+		{"too many clients", "AP3", WiFiUpdate{MaxClients: ptr(33)}, "1 to 32"},
+		{"WPA2 on 6 GHz", "AP9", WiFiUpdate{Security: ptr("wpa2")}, "only support wpa3"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

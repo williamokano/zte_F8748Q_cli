@@ -35,6 +35,8 @@ zte_F8748Q_cli wifi off AP3
 zte_F8748Q_cli wifi set AP3 --ssid "Name" --wifi-password="secret"
 zte_F8748Q_cli wifi set AP3 --wifi-password                 # hidden prompt, asked twice
 echo "secret" | zte_F8748Q_cli wifi set AP3 --wifi-password-stdin
+zte_F8748Q_cli wifi set AP3 --hidden --isolated --max-clients 10
+zte_F8748Q_cli wifi set AP3 --security wpa2+wpa3            # keeps the password
 zte_F8748Q_cli port-forward add --name web --external-port 8443 --target 192.168.1.30 --internal-port 443
 zte_F8748Q_cli port-forward set PtMapping1 --name "New name"
 zte_F8748Q_cli port-forward set PtMapping1 --enabled=false
@@ -104,6 +106,24 @@ Logs go to standard error, so they don't mix with `--json` output. The level is
 its ID when the network is renamed or turned off. Changes are read back to
 confirm that the router applied them.
 
+### WiFi settings
+
+`wifi set` changes only what you give it. To undo `--hidden` or `--isolated`, use
+`--hidden=false` or `--isolated=false`. `--security` takes `wpa2`, `wpa+wpa2`,
+`wpa2+wpa3` or `wpa3`, and 6 GHz networks only support `wpa3`. Networks without a
+password can't be made with this tool. Devices may disconnect for a moment, and old
+ones may not support `wpa3`.
+
+While band steering is on, the router copies the name and password of `AP1` to `AP5` and
+`AP9`, so those two can't be changed. The same goes for the networks that MLO uses. The
+router's own page has the same limits. `wifi list` shows these networks as not
+modifiable, with the reason, and as `locked_by` with `--json`.
+
+The router's web pages have no switch for band steering. Without it, the router would no
+longer move devices to the best band, and each network would have its own name and
+password. The mesh page has related settings, but nobody has tested whether they turn it
+off, and turning mesh on or off restarts the router.
+
 ### Port forwarding
 
 Get the rule IDs from `port-forward list`. A rule keeps its ID when it is renamed
@@ -149,8 +169,8 @@ again. Names that the router takes from DHCP can't be removed.
 ## Good to know
 
 - Each command logs in, which ends any open session in the router's web pages.
-- Band steering may link networks that share a name across bands. This is
-  untested, so take care when changing one of them.
+- With band steering on, the client limit of `AP1` isn't copied to `AP5` and `AP9`.
+  Whether hidden, isolated, security and on/off are copied is untested.
 - `wifi client list --all` and `lan client list --all` add devices that are gone but still have an address
   in the router's DHCP table. They disappear when `LEASE LEFT` runs out.
 - A `private` MAC address was set by software, not assigned by the manufacturer.

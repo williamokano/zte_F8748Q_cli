@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -36,7 +37,11 @@ func (a *app) wifiListCommand() *cobra.Command {
 			if asJSON {
 				return printJSON(a.out, networks)
 			}
-			return printWiFi(a.out, networks)
+			if err := printWiFi(a.out, networks); err != nil {
+				return err
+			}
+			a.warnLocked(networks)
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
@@ -56,16 +61,19 @@ func (a *app) wifiSwitchCommand(name string, enabled bool) *cobra.Command {
 
 func (a *app) wifiSetCommand() *cobra.Command {
 	var (
-		enabled, fromStdin bool
-		ssid               string
-		password           secretFlag
+		enabled, hidden, isolated, fromStdin bool
+		ssid, security                       string
+		maxClients                           int
+		password                             secretFlag
 	)
 	cmd := &cobra.Command{
 		Use:   "set ID",
 		Short: "Change a WiFi network",
 		Example: `  ` + appName + ` wifi set AP3 --ssid "Guests" --wifi-password="new password"
   ` + appName + ` wifi set AP3 --wifi-password      # asks for it, twice
-  ` + appName + ` wifi set AP3 --enabled=false`,
+  ` + appName + ` wifi set AP3 --enabled=false
+  ` + appName + ` wifi set AP3 --hidden --max-clients 10
+  ` + appName + ` wifi set AP3 --security wpa2+wpa3`,
 		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var update f8748q.WiFiUpdate
@@ -74,6 +82,18 @@ func (a *app) wifiSetCommand() *cobra.Command {
 			}
 			if cmd.Flags().Changed("ssid") {
 				update.SSID = &ssid
+			}
+			if cmd.Flags().Changed("hidden") {
+				update.Hidden = &hidden
+			}
+			if cmd.Flags().Changed("isolated") {
+				update.Isolated = &isolated
+			}
+			if cmd.Flags().Changed("max-clients") {
+				update.MaxClients = &maxClients
+			}
+			if cmd.Flags().Changed("security") {
+				update.Security = &security
 			}
 			if password.set || fromStdin {
 				value, err := a.wifiPassword(cmd.Context(), password, fromStdin)
@@ -88,6 +108,10 @@ func (a *app) wifiSetCommand() *cobra.Command {
 	flags := cmd.Flags()
 	flags.BoolVar(&enabled, "enabled", false, "turn the network on or off")
 	flags.StringVar(&ssid, "ssid", "", "network name")
+	flags.BoolVar(&hidden, "hidden", false, "don't broadcast the network name")
+	flags.BoolVar(&isolated, "isolated", false, "stop devices on this network from reaching each other")
+	flags.IntVar(&maxClients, "max-clients", 0, "how many devices can connect, 1 to 32")
+	flags.StringVar(&security, "security", "", "one of "+strings.Join(f8748q.SecurityNames(), ", "))
 	addSecretFlag(flags, &password, "wifi-password", "", "WiFi password as --wifi-password=VALUE; without a value, ask for it")
 	flags.BoolVar(&fromStdin, "wifi-password-stdin", false, "read the WiFi password from standard input")
 	cmd.MarkFlagsMutuallyExclusive("wifi-password", "wifi-password-stdin")
@@ -137,6 +161,25 @@ func (a *app) updateWiFi(cmd *cobra.Command, id string, update f8748q.WiFiUpdate
 	return err
 }
 
+// warnLocked explains why some networks can't be changed.
+func (a *app) warnLocked(networks []f8748q.WiFi) {
+	locked := map[string][]string{}
+	for _, n := range networks {
+		if n.LockedBy != "" {
+			locked[n.LockedBy] = append(locked[n.LockedBy], n.ID)
+		}
+	}
+	tips := []struct{ feature, tip string }{
+		{f8748q.BandSteering, "they take their name and password from AP1, so change that one. The router's web pages have no switch for band steering. Without it, the router would no longer move devices to the best band, and each network would have its own name and password"},
+		{f8748q.MLO, "MLO can be turned off in the router's web pages. Without it, WiFi 7 devices use one band at a time"},
+	}
+	for _, t := range tips {
+		if ids := locked[t.feature]; ids != nil {
+			a.log.Warn("some networks can't be changed while "+t.feature+" is on", "ids", strings.Join(ids, ","), "tip", t.tip)
+		}
+	}
+}
+
 func printWiFi(out io.Writer, networks []f8748q.WiFi) error {
 	var rows [][]string
 	for _, n := range networks {
@@ -151,7 +194,11 @@ func printWiFi(out io.Writer, networks []f8748q.WiFi) error {
 		if n.AutoChannel {
 			channel += " (auto)"
 		}
-		rows = append(rows, []string{n.ID, n.SSID, status, n.Band, channel, n.Width, n.Standard, fmt.Sprint(n.Clients), n.Security})
+		modifiable := "yes"
+		if n.LockedBy != "" {
+			modifiable = "no (" + n.LockedBy + ")"
+		}
+		rows = append(rows, []string{n.ID, n.SSID, status, n.Band, channel, n.Width, n.Standard, fmt.Sprint(n.Clients), n.Security, modifiable})
 	}
-	return printTable(out, []string{"ID", "SSID", "STATUS", "BAND", "CHANNEL", "WIDTH", "STANDARD", "CLIENTS", "SECURITY"}, rows)
+	return printTable(out, []string{"ID", "SSID", "STATUS", "BAND", "CHANNEL", "WIDTH", "STANDARD", "CLIENTS", "SECURITY", "MODIFIABLE"}, rows)
 }

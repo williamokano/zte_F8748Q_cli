@@ -142,7 +142,12 @@ reference: read what a page sends before implementing a write.
 - A write can be accepted without being applied. Read it back to confirm.
 - The router never returns the WAN and TR-069 passwords.
 - WiFi slots `AP1` to `AP12` are stable IDs. Names are not unique.
-- Band steering may link slots that share a name. This is untested.
+- While band steering is on (`EnBandSteer`), the page locks `AP5` and `AP9`, and MLO locks
+  others: see `lockedBy`. The router copies the name and password of `AP1` to them within
+  seconds, but not `MaxUserNum`. Other settings are untested.
+- `EnBandSteer` is only ever read: no page has a switch for it. Turning mesh on or off
+  (`smNetSphereMAP`) reboots the router, so never use that to try it.
+- A change of `WebSecType` is sent with the old `BeaconType`, which the router corrects.
 
 ## Secrets
 
