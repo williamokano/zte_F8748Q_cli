@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -46,6 +47,7 @@ type Router struct {
 	Empty        bool                // endpoints in replies.go have no data
 	Stations     []map[string]string // devices connected over WiFi
 	PortForwards []map[string]string
+	Reservations []map[string]string
 }
 
 // New starts a router on this computer and returns its address.
@@ -85,6 +87,9 @@ func New(t *testing.T) (*Router, string) {
 			{"_InstID": "DEV.NAT.PtMapping2", "Alias": "game", "Enable": "0", "Protocol": "BOTH", "ExternalPort": "7000", "ExternalPortEndRange": "7010",
 				"InternalClient": "192.0.2.31", "InternalPort": "7000", "InternalPortEndRange": "7010", "RemoteHost": "203.0.113.5", "RemoteHostEndRange": "203.0.113.9",
 				"AllInterface": "0", "Interface": "DEV.IP.IF3", "Description": "keep me"},
+		},
+		Reservations: []map[string]string{
+			{"_InstID": "DEV.V4DP.Sr.Pl1.Bd1", "Name": "nas", "MACAddr": "00:00:5e:00:53:30", "IPAddr": "192.0.2.30"},
 		},
 		Passwords: map[string]string{"AP1": "home-pass-1", "AP3": "guest & pass+1", "AP5": "home-pass-1"},
 	}
@@ -164,9 +169,10 @@ func (r *Router) read(w io.Writer, tag string) {
 		objs["OBJ_POWERONTIME_ID"] = []map[string]string{{"_InstID": "IGD", "PowerOnTime": "90061"}}
 	case "wlan_client_stat_lua.lua":
 		objs["OBJ_WLAN_AD_ID"] = r.Stations
-	case portForwards:
+	case portForwards, reservations:
 		if !r.Empty {
-			objs["OBJ_FWPM_ID"] = r.PortForwards
+			object, list, _ := r.list(tag)
+			objs[object] = *list
 		}
 	default:
 		reply, ok := replies[tag]
@@ -204,14 +210,19 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 		r.t.Errorf("bad signature %q", got)
 	}
 	tag, action := req.URL.Query().Get("_tag"), form.Get("IF_ACTION")
-	if form.Get("_sessionTOKEN") != Token || action != "Apply" && (action != "Delete" || tag != portForwards) {
+	_, list, prefix := r.list(tag)
+	isList := list != nil
+	if form.Get("_sessionTOKEN") != Token || action != "Apply" && (action != "Delete" || !isList) {
 		r.t.Errorf("bad token or action in %q", body)
 	}
 	r.Writes = append(r.Writes, form)
 	switch {
 	case r.IgnoreWrites:
-	case tag == portForwards:
-		r.writePortForward(form)
+	case tag == reservations && len(form.Get("Name")) > 30:
+		io.WriteString(w, "<r><IF_ERRORPARAM>SUCC</IF_ERRORPARAM><IF_ERRORSTR>FAIL</IF_ERRORSTR></r>")
+		return
+	case isList:
+		r.writeList(list, prefix, form)
 	case tag == "wlan_wlansssidconf_lua.lua":
 		for _, ap := range r.APs {
 			if ap["_InstID"] != form.Get("_InstID") {
@@ -232,36 +243,52 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 	io.WriteString(w, "<r><IF_ERRORSTR>SUCC</IF_ERRORSTR></r>")
 }
 
-const portForwards = "firewall_portforwarding_lua.lua"
+const (
+	portForwards = "firewall_portforwarding_lua.lua"
+	reservations = "Localnet_LanMgrIpv4_DHCPStaticRule_lua.lua"
+)
 
-// writePortForward keeps the IDs of other rules. A new rule doesn't fill a gap in
-// the numbers, but the highest number is used again after its rule is removed.
-func (r *Router) writePortForward(form url.Values) {
-	id := form.Get("_InstID")
-	find := func(id string) int {
-		return slices.IndexFunc(r.PortForwards, func(rule map[string]string) bool { return rule["_InstID"] == id })
+// list returns the object name, entries and ID prefix of an endpoint that lists
+// entries which can be added and removed. The entries are nil for others.
+func (r *Router) list(tag string) (object string, entries *[]map[string]string, prefix string) {
+	switch tag {
+	case portForwards:
+		return "OBJ_FWPM_ID", &r.PortForwards, "DEV.NAT.PtMapping"
+	case reservations:
+		return "OBJ_DHCPBIND_ID", &r.Reservations, "DEV.V4DP.Sr.Pl1.Bd"
 	}
-	i := find(id)
+	return "", nil, ""
+}
+
+// writeList keeps the IDs of other entries. A new entry doesn't fill a gap in the
+// numbers, but the highest number is used again after its entry is removed. That last part was only
+// seen with port forwarding rules.
+func (r *Router) writeList(list *[]map[string]string, prefix string, form url.Values) {
+	id := form.Get("_InstID")
+	i := slices.IndexFunc(*list, func(entry map[string]string) bool { return entry["_InstID"] == id })
 	switch {
 	case form.Get("IF_ACTION") == "Delete" && i >= 0:
-		r.PortForwards = slices.Delete(r.PortForwards, i, i+1)
+		*list = slices.Delete(*list, i, i+1)
 		return
 	case id == "-1" && form.Get("IF_ACTION") == "Apply":
 		n := 1
-		for _, rule := range r.PortForwards {
-			var used int
-			fmt.Sscanf(rule["_InstID"], "DEV.NAT.PtMapping%d", &used)
+		for _, entry := range *list {
+			used, _ := strconv.Atoi(strings.TrimPrefix(entry["_InstID"], prefix))
 			n = max(n, used+1)
 		}
-		i = len(r.PortForwards)
-		r.PortForwards = append(r.PortForwards, map[string]string{"_InstID": fmt.Sprintf("DEV.NAT.PtMapping%d", n), "Interface": ""})
+		i = len(*list)
+		entry := map[string]string{"_InstID": prefix + strconv.Itoa(n)}
+		if prefix == "DEV.NAT.PtMapping" {
+			entry["Interface"] = ""
+		}
+		*list = append(*list, entry)
 	case i < 0:
-		r.t.Errorf("write to unknown rule %q", id)
+		r.t.Errorf("write to unknown entry %q", id)
 		return
 	}
 	for name := range form {
 		if name != "_InstID" && name != "IF_ACTION" && name != "_sessionTOKEN" {
-			r.PortForwards[i][name] = form.Get(name)
+			(*list)[i][name] = form.Get(name)
 		}
 	}
 }

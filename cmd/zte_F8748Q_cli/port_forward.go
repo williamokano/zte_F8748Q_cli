@@ -122,17 +122,23 @@ func (a *app) portForwardRemoveCommand() *cobra.Command {
 	}
 }
 
-// changePortForward prints the name with the ID, so that a wrong ID is noticed.
 func (a *app) changePortForward(cmd *cobra.Command, done string, change func(context.Context, routerClient) (f8748q.PortForward, error)) error {
-	var rule f8748q.PortForward
+	return changeItem(a, cmd, done, change, func(r f8748q.PortForward) (string, string) { return r.ID, r.Name })
+}
+
+// changeItem changes one entry of a list. It prints the name with the ID, so that
+// a wrong ID is noticed.
+func changeItem[T any](a *app, cmd *cobra.Command, done string, change func(context.Context, routerClient) (T, error), label func(T) (id, name string)) error {
+	var item T
 	err := a.session(cmd, func(ctx context.Context, c routerClient) (err error) {
-		rule, err = change(ctx, c)
+		item, err = change(ctx, c)
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	return printTable(a.out, nil, [][]string{{fmt.Sprintf("%s (%s) %s", rule.ID, rule.Name, done)}})
+	id, name := label(item)
+	return printTable(a.out, nil, [][]string{{fmt.Sprintf("%s (%s) %s", id, name, done)}})
 }
 
 type portForwardFlags struct {

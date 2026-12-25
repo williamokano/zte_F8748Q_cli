@@ -39,6 +39,9 @@ zte_F8748Q_cli port-forward add --name web --external-port 8443 --target 192.168
 zte_F8748Q_cli port-forward set PtMapping1 --name "New name"
 zte_F8748Q_cli port-forward set PtMapping1 --enabled=false
 zte_F8748Q_cli port-forward remove PtMapping1
+zte_F8748Q_cli dhcp reservation add --name printer --mac 00:00:5e:00:53:30 --ip 192.168.1.30
+zte_F8748Q_cli dhcp reservation set Bd1 --ip 192.168.1.31
+zte_F8748Q_cli dhcp reservation remove Bd1
 ```
 
 These only read, and take `--json`:
@@ -107,6 +110,17 @@ keeps the port number, unless you say otherwise: see `port-forward add --help`.
 `set` changes only what you give it, and `--source anywhere` removes a limit on who
 can connect. If `add` fails, list the rules before trying again, because the rule
 may have been added.
+
+### Fixed addresses
+
+A reservation always gives a device the same address. Get the IDs from
+`dhcp reservation list`: they work like those of port forwarding rules. The name
+can have up to 30 characters, where accents and symbols count as 2 to 4. The router's
+web page allows only 10, so it asks for a shorter name when you change such an entry
+there. The address must be in the local network, and
+neither it nor the MAC address may already have a reservation. A device that is
+connected may keep its old address until it connects again. If `add` fails, list
+the reservations before trying again.
 
 ## Good to know
 

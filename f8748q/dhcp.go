@@ -16,7 +16,7 @@ type Lease struct {
 
 // ListLeases returns the DHCP server's address table.
 func (c *Client) ListLeases(ctx context.Context) ([]Lease, error) {
-	if _, err := c.openPage(ctx, "lanMgrIpv4"); err != nil {
+	if _, err := c.openPage(ctx, dhcpPage); err != nil {
 		return nil, err
 	}
 	data, err := c.read(ctx, "Localnet_LanMgrIpv4_DHCPHostInfo_lua.lua")
@@ -45,30 +45,6 @@ func (c *Client) ListLeases(ctx context.Context) ([]Lease, error) {
 	return leases, nil
 }
 
-// Reservation gives a device the same address every time.
-type Reservation struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	MAC  string `json:"mac"`
-	IP   string `json:"ip"`
-}
-
-// ListReservations returns the fixed addresses.
-func (c *Client) ListReservations(ctx context.Context) ([]Reservation, error) {
-	if _, err := c.openPage(ctx, "lanMgrIpv4"); err != nil {
-		return nil, err
-	}
-	data, err := c.read(ctx, "Localnet_LanMgrIpv4_DHCPStaticRule_lua.lua")
-	if err != nil {
-		return nil, err
-	}
-	list := []Reservation{}
-	for _, r := range data["OBJ_DHCPBIND_ID"] {
-		list = append(list, Reservation{ID: lastPart(r["_InstID"]), Name: r["Name"], MAC: r["MACAddr"], IP: r["IPAddr"]})
-	}
-	return list, nil
-}
-
 // DHCP holds the settings of the router's DHCP server.
 type DHCP struct {
 	Enabled  bool     `json:"enabled"`
@@ -83,7 +59,7 @@ type DHCP struct {
 
 // DHCP reads the settings of the DHCP server.
 func (c *Client) DHCP(ctx context.Context) (DHCP, error) {
-	data, err := c.readPage(ctx, "lanMgrIpv4", "Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua")
+	data, err := c.readPage(ctx, dhcpPage, "Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua")
 	if err != nil {
 		return DHCP{}, err
 	}

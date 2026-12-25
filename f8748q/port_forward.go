@@ -6,13 +6,10 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf16"
-	"unicode/utf8"
 )
 
 const (
@@ -35,6 +32,13 @@ type PortForward struct {
 	// Traffic is accepted from this range only. Both are empty for anywhere.
 	SourceFirst string `json:"source_first"`
 	SourceLast  string `json:"source_last"`
+}
+
+func (r PortForward) itemID() string { return r.ID }
+
+func (r PortForward) content() PortForward {
+	r.ID = ""
+	return r
 }
 
 // Validate checks a new rule without contacting the router. It ignores the ID.
@@ -72,9 +76,7 @@ func (u PortForwardUpdate) Validate() error {
 	}
 	if u.Name != nil {
 		// The router's page counts in UTF-16, like all JavaScript.
-		length := len(utf16.Encode([]rune(*u.Name)))
-		unprintable := func(r rune) bool { return !unicode.IsPrint(r) }
-		if length < 1 || length > 64 || !utf8.ValidString(*u.Name) || strings.ContainsFunc(*u.Name, unprintable) {
+		if length := len(utf16.Encode([]rune(*u.Name))); length < 1 || length > 64 || !printable(*u.Name) {
 			return errors.New("name must be 1 to 64 printable characters")
 		}
 	}
@@ -135,16 +137,10 @@ func (u PortForwardUpdate) Apply(rule PortForward) PortForward {
 	return rule
 }
 
-var portForwardIDPattern = regexp.MustCompile(`(?i)^PtMapping([1-9][0-9]*)$`)
-
 // ParsePortForwardID returns the canonical form of a rule ID, such as
 // PtMapping1 for "ptmapping1".
 func ParsePortForwardID(id string) (string, error) {
-	match := portForwardIDPattern.FindStringSubmatch(id)
-	if match == nil {
-		return "", errors.New("invalid port forwarding ID: expected PtMapping1, PtMapping2, ...")
-	}
-	return "PtMapping" + match[1], nil
+	return parseItemID(id, "PtMapping", "port forwarding")
 }
 
 // ListPortForwards returns every rule, enabled or not.
@@ -218,14 +214,11 @@ func (c *Client) AddPortForward(ctx context.Context, rule PortForward) (PortForw
 	if err := c.submit(ctx, portForwardPage, portForwardEndpoint, "Apply", portForwardForm(fields, rule)); err != nil {
 		return PortForward{}, fmt.Errorf("add port forward: %w", err)
 	}
-	after, err := c.confirmPortForwards(ctx, "new rule", before, append(slices.Clone(before), rule))
+	after, err := confirmList(ctx, c, "new rule", c.ListPortForwards, before, append(slices.Clone(before), rule))
 	if err != nil {
 		return PortForward{}, fmt.Errorf("add port forward: %w", err)
 	}
-	// Prefer a new ID, in case there already was an identical rule.
-	added := findContent(after, rule, func(id string) bool {
-		return !slices.ContainsFunc(before, func(r PortForward) bool { return r.ID == id })
-	})
+	added := findAdded(before, after, rule)
 	c.log.Info("port forward added", "id", added.ID)
 	return added, nil
 }
@@ -256,7 +249,7 @@ func (c *Client) UpdatePortForward(ctx context.Context, id string, update PortFo
 	}
 	want := slices.Clone(before)
 	want[i] = rule
-	after, err := c.confirmPortForwards(ctx, rule.ID, before, want)
+	after, err := confirmList(ctx, c, rule.ID, c.ListPortForwards, before, want)
 	if err != nil {
 		return PortForward{}, fmt.Errorf("%s: %w", rule.ID, err)
 	}
@@ -276,7 +269,7 @@ func (c *Client) RemovePortForward(ctx context.Context, id string) (PortForward,
 	if err := c.submit(ctx, portForwardPage, portForwardEndpoint, "Delete", portForwardForm(fields, rule)); err != nil {
 		return PortForward{}, fmt.Errorf("%s: %w", rule.ID, err)
 	}
-	if _, err := c.confirmPortForwards(ctx, rule.ID, before, slices.Delete(slices.Clone(before), i, i+1)); err != nil {
+	if _, err := confirmList(ctx, c, rule.ID, c.ListPortForwards, before, slices.Delete(slices.Clone(before), i, i+1)); err != nil {
 		return PortForward{}, fmt.Errorf("%s: %w", rule.ID, err)
 	}
 	c.log.Info("port forward removed", "id", rule.ID)
@@ -327,40 +320,4 @@ func oneZero(value bool) string {
 		return "1"
 	}
 	return "0"
-}
-
-// confirmPortForwards waits until the router has exactly the wanted rules. It
-// ignores IDs, because the router might number the rules again.
-func (c *Client) confirmPortForwards(ctx context.Context, id string, before, want []PortForward) ([]PortForward, error) {
-	var got []PortForward
-	err := c.confirm(ctx, id, func() (done bool, err error) {
-		got, err = c.ListPortForwards(ctx)
-		return maps.Equal(countContents(got), countContents(want)), err
-	})
-	if errors.Is(err, errNotApplied) && !maps.Equal(countContents(got), countContents(before)) {
-		return nil, errors.New("the rules are not as expected after the change: list them to see what happened")
-	}
-	return got, err
-}
-
-func countContents(rules []PortForward) map[PortForward]int {
-	counts := map[PortForward]int{}
-	for _, rule := range rules {
-		rule.ID = ""
-		counts[rule]++
-	}
-	return counts
-}
-
-// findContent returns the rule with the same settings, whatever its ID. If
-// there are several, it prefers one whose ID is preferred.
-func findContent(rules []PortForward, like PortForward, preferred func(id string) bool) PortForward {
-	var found PortForward
-	for _, rule := range rules {
-		like.ID = rule.ID
-		if rule == like && (found.ID == "" || preferred(rule.ID)) {
-			found = rule
-		}
-	}
-	return found
 }

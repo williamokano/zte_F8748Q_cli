@@ -20,4 +20,5 @@
 - [x] Port forward IDs stay the same when another rule is removed, and gaps are not filled
 - [x] Live check of on/off, `udp`, `tcp+udp`, port ranges and source limits (all restored)
 - [x] The highest port forward ID is used again after its rule is removed
+- [x] `dhcp reservation add|set|remove` (#11), with a live check: IDs stay the same, gaps are not filled (all restored)
 - [ ] Unknown: does band steering link AP1/AP5/AP9 when one is changed?

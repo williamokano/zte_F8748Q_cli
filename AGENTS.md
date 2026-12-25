@@ -13,6 +13,7 @@ built on top of it, so keep anything specific to them out.
   - `xml.go`: parsing of the router's replies
   - `device.go`: model and firmware, and the list of tested versions
   - `values.go`: reading numbers, codes and addresses from fields
+  - `list.go`: reading back a list after a change, for entries with an ID
   - `wifi*.go`, `lan.go`, `wan.go` and so on: one file per feature
 - `cmd/zte_F8748Q_cli/`: the command line tool (Cobra, Viper, `x/term`), with
   one file per domain, such as `auth.go` and `wifi.go`.
@@ -116,6 +117,9 @@ reference: read what a page sends before implementing a write.
 - Port forwarding rules keep their ID when another one is removed, and a new rule
   doesn't fill the gap. But after the rule with the highest ID is removed, the
   next new rule gets that ID.
+- DHCP reservations (`Bd1`) also keep their ID, and a new one doesn't fill a gap. Not
+  tried: whether the highest ID is used again. Names have at most 10 characters: the
+  page asks for 32, but divides that by 3.
 - The RSA key differs per firmware, so it is read from the login page.
 - A reply names its encrypted fields in an `<encode>` tag after the object. They
   aren't always secrets: the DHCP settings encrypt addresses. `readPage` decrypts

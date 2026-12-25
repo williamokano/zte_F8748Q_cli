@@ -200,13 +200,13 @@ func TestConfirmNoticesOtherRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The router has both rules, but neither the first nor none was expected.
-	_, err = c.confirmPortForwards(context.Background(), "x", nil, rules[:1])
+	_, err = confirmList(context.Background(), c, "x", c.ListPortForwards, nil, rules[:1])
 	if err == nil || !strings.Contains(err.Error(), "not as expected") {
 		t.Errorf("got %v", err)
 	}
 	// Rules that were only numbered again are fine.
 	rules[0].ID, rules[1].ID = "PtMapping8", "PtMapping9"
-	if _, err := c.confirmPortForwards(context.Background(), "x", nil, rules); err != nil {
+	if _, err := confirmList(context.Background(), c, "x", c.ListPortForwards, nil, rules); err != nil {
 		t.Error(err)
 	}
 }

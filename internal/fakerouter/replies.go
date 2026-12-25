@@ -52,9 +52,6 @@ var replies = map[string]map[string][]map[string]string{
 	"route_routetableipv6_lua.lua": {"OBJ_ROUTETABLE6_ID": {
 		{"DestIP": "fe80::", "PrefixLen": "64", "GWIP": "::", "Interface": "LAN"},
 	}},
-	"Localnet_LanMgrIpv4_DHCPStaticRule_lua.lua": {"OBJ_DHCPBIND_ID": {
-		{"_InstID": "DEV.V4DP.Sr.Pl1.Bd1", "Name": "nas", "MACAddr": "00:00:5e:00:53:30", "IPAddr": "192.0.2.30"},
-	}},
 	"Localnet_LanMgrIpv4_DHCPBasicCfg_lua.lua": {"OBJ_Br0AndDhcpsHosCfg_ID": {{
 		"_InstID": "IGD", "ServerEnable": "1", "IPAddr": "192.0.2.1", "SubnetMask": "255.255.255.0", "MinAddress": "192.0.2.2",
 		"MaxAddress": "192.0.2.254", "LeaseTime": "86400", "DNSServer1": "192.0.2.1", "DNSServer2": "0.0.0.0", "DomainName": "home",
