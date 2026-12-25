@@ -111,6 +111,11 @@ reference: read what a page sends before implementing a write.
 - Writes: a form that ends with the page's `_sessionTOKEN`, plus a `Check`
   header with the RSA-encrypted SHA-256 of the exact body. Spaces must be sent
   as `%20`, not `+`.
+- Lists of rules: `IF_ACTION=Apply` with `_InstID=-1` adds one, and `IF_ACTION=Delete`
+  with its `_InstID` and all fields removes it. See `portForwardForm`.
+- Port forwarding rules keep their ID when another one is removed, and a new rule
+  doesn't fill the gap. But after the rule with the highest ID is removed, the
+  next new rule gets that ID.
 - The RSA key differs per firmware, so it is read from the login page.
 - A reply names its encrypted fields in an `<encode>` tag after the object. They
   aren't always secrets: the DHCP settings encrypt addresses. `readPage` decrypts

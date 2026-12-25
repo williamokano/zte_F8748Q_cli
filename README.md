@@ -35,6 +35,10 @@ zte_F8748Q_cli wifi off AP3
 zte_F8748Q_cli wifi set AP3 --ssid "Name" --wifi-password="secret"
 zte_F8748Q_cli wifi set AP3 --wifi-password                 # hidden prompt, asked twice
 echo "secret" | zte_F8748Q_cli wifi set AP3 --wifi-password-stdin
+zte_F8748Q_cli port-forward add --name web --external-port 8443 --target 192.168.1.30 --internal-port 443
+zte_F8748Q_cli port-forward set PtMapping1 --name "New name"
+zte_F8748Q_cli port-forward set PtMapping1 --enabled=false
+zte_F8748Q_cli port-forward remove PtMapping1
 ```
 
 These only read, and take `--json`:
@@ -92,6 +96,17 @@ Logs go to standard error, so they don't mix with `--json` output. The level is
 `AP1` to `AP12` are the router's own slots. Each belongs to one band and keeps
 its ID when the network is renamed or turned off. Changes are read back to
 confirm that the router applied them.
+
+### Port forwarding
+
+Get the rule IDs from `port-forward list`. A rule keeps its ID when it is renamed
+or when another rule is removed. A new rule can get the ID of a removed one, so
+check the name that `set` and `remove` print. Ports are a number or a range, such as
+`7000-7010`. A new rule is on, uses `tcp`, accepts connections from anywhere and
+keeps the port number, unless you say otherwise: see `port-forward add --help`.
+`set` changes only what you give it, and `--source anywhere` removes a limit on who
+can connect. If `add` fails, list the rules before trying again, because the rule
+may have been added.
 
 ## Good to know
 

@@ -59,12 +59,6 @@ var replies = map[string]map[string][]map[string]string{
 		"_InstID": "IGD", "ServerEnable": "1", "IPAddr": "192.0.2.1", "SubnetMask": "255.255.255.0", "MinAddress": "192.0.2.2",
 		"MaxAddress": "192.0.2.254", "LeaseTime": "86400", "DNSServer1": "192.0.2.1", "DNSServer2": "0.0.0.0", "DomainName": "home",
 	}}},
-	"firewall_portforwarding_lua.lua": {"OBJ_FWPM_ID": {
-		{"_InstID": "DEV.NAT.PtMapping1", "Alias": "web", "Enable": "1", "Protocol": "TCP", "ExternalPort": "8443", "ExternalPortEndRange": "8443",
-			"InternalClient": "192.0.2.30", "InternalPort": "443", "InternalPortEndRange": "443", "RemoteHost": "0.0.0.0", "RemoteHostEndRange": "0.0.0.0"},
-		{"_InstID": "DEV.NAT.PtMapping2", "Alias": "game", "Enable": "0", "Protocol": "BOTH", "ExternalPort": "7000", "ExternalPortEndRange": "7010",
-			"InternalClient": "192.0.2.31", "InternalPort": "7000", "InternalPortEndRange": "7010", "RemoteHost": "203.0.113.5", "RemoteHostEndRange": "203.0.113.9"},
-	}},
 	"dns_hostname_lua.lua": {"OBJ_DNSHOST_ID": {{"_InstID": "DEV.DNS.Host1", "HostName": "nas", "IPAddress": "192.0.2.30"}}},
 	"wlan_wps_lua.lua": {"OBJ_WPS_ID": {
 		{"_InstID": "DEV.WIFI.AP1.WPS", "Enable": "0", "WPSMode": "1"},

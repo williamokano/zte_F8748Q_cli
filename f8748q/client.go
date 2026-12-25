@@ -233,6 +233,12 @@ func (c *Client) readPage(ctx context.Context, view, tag string) (objects, error
 
 // apply submits a change to a data endpoint.
 func (c *Client) apply(ctx context.Context, view, tag string, fields []field) error {
+	return c.submit(ctx, view, tag, "Apply", fields)
+}
+
+// submit sends a form to a data endpoint. The action is what the page's button
+// sends, such as Apply or Delete.
+func (c *Client) submit(ctx context.Context, view, tag, action string, fields []field) error {
 	token, err := c.openPage(ctx, view)
 	if err != nil {
 		return err
@@ -241,8 +247,8 @@ func (c *Client) apply(ctx context.Context, view, tag string, fields []field) er
 	for i, f := range fields {
 		names[i] = f.name
 	}
-	c.log.Debug("applying change", "endpoint", tag, "fields", names) // names only: values may be secret
-	form := append([]field{{"IF_ACTION", "Apply"}}, fields...)
+	c.log.Debug("sending change", "endpoint", tag, "action", action, "fields", names) // names only: values may be secret
+	form := append([]field{{"IF_ACTION", action}}, fields...)
 	body := encodeForm(append(form, field{"_sessionTOKEN", token}))
 	digest := sha256.Sum256([]byte(body))
 	check, err := encryptRSA(c.key, hex.EncodeToString(digest[:]))
@@ -251,14 +257,40 @@ func (c *Client) apply(ctx context.Context, view, tag string, fields []field) er
 	}
 	reply, err := c.request(ctx, http.MethodPost, query("menuData", tag), body, http.Header{"Check": {check}})
 	if err != nil {
-		return err
+		return fmt.Errorf("no clear reply, so the change may have been made: %w", err)
 	}
 	if _, err := parseObjects(reply); err != nil {
-		return fmt.Errorf("apply %s: %w", tag, err)
+		return fmt.Errorf("%s %s: %w", strings.ToLower(action), tag, err)
 	}
 	c.log.Debug("router accepted change", "endpoint", tag)
 	return nil
 }
+
+// confirm repeats check until it reports that a change is visible, because the
+// router can accept a change without applying it.
+func (c *Client) confirm(ctx context.Context, id string, check func() (bool, error)) error {
+	const attempts = 5
+	for i := 1; ; i++ {
+		done, err := check()
+		if err == nil && done {
+			return nil
+		}
+		c.log.Debug("change not visible yet", "id", id, "attempt", i, "of", attempts, "error", err)
+		if i == attempts {
+			if err != nil {
+				return fmt.Errorf("change sent, but reading it back failed: %w", err)
+			}
+			return errNotApplied
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(c.pollInterval):
+		}
+	}
+}
+
+var errNotApplied = errors.New("router accepted the change but did not apply it")
 
 func (c *Client) get(ctx context.Context, kind, tag string, extra ...field) (string, error) {
 	now := field{"_", strconv.FormatInt(time.Now().UnixMilli(), 10)}

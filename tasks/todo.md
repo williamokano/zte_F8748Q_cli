@@ -15,4 +15,9 @@
 - [x] `lan`, `dhcp lease`, `system`, `wan`, `voip`, `usb`, `route`: read-only lists and status (#2 to #9)
 - [x] Current settings, read-only: DHCP, port forwards, DNS names, radios, WPS, access lists, mesh, MLO, firewall, DMZ, UPnP
 - [x] Conventional commits, semantic versions and a changelog in releases
+- [x] `port-forward add|set|remove`, including rename (#10), against the fake router
+- [x] Live check of `port-forward` add, rename, external port change and remove, with rules that were off (all restored)
+- [x] Port forward IDs stay the same when another rule is removed, and gaps are not filled
+- [x] Live check of on/off, `udp`, `tcp+udp`, port ranges and source limits (all restored)
+- [x] The highest port forward ID is used again after its rule is removed
 - [ ] Unknown: does band steering link AP1/AP5/AP9 when one is changed?

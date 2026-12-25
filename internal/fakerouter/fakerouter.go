@@ -45,6 +45,7 @@ type Router struct {
 	Firmware     string
 	Empty        bool                // endpoints in replies.go have no data
 	Stations     []map[string]string // devices connected over WiFi
+	PortForwards []map[string]string
 }
 
 // New starts a router on this computer and returns its address.
@@ -76,6 +77,14 @@ func New(t *testing.T) (*Router, string) {
 				"RXPackets": "9762", "TXPackets": "5589", "LinkTime": "87538",
 			},
 			{"_InstID": "DEV.WIFI.AP3.AD2", "AliasName": "DEV.WIFI.AP3", "SSIDName": "Guest", "MACAddress": "02:00:00:00:00:11"},
+		},
+		PortForwards: []map[string]string{
+			{"_InstID": "DEV.NAT.PtMapping1", "Alias": "web", "Enable": "1", "Protocol": "TCP", "ExternalPort": "8443", "ExternalPortEndRange": "8443",
+				"InternalClient": "192.0.2.30", "InternalPort": "443", "InternalPortEndRange": "443", "RemoteHost": "0.0.0.0", "RemoteHostEndRange": "0.0.0.0",
+				"AllInterface": "1", "Interface": "", "Description": ""},
+			{"_InstID": "DEV.NAT.PtMapping2", "Alias": "game", "Enable": "0", "Protocol": "BOTH", "ExternalPort": "7000", "ExternalPortEndRange": "7010",
+				"InternalClient": "192.0.2.31", "InternalPort": "7000", "InternalPortEndRange": "7010", "RemoteHost": "203.0.113.5", "RemoteHostEndRange": "203.0.113.9",
+				"AllInterface": "0", "Interface": "DEV.IP.IF3", "Description": "keep me"},
 		},
 		Passwords: map[string]string{"AP1": "home-pass-1", "AP3": "guest & pass+1", "AP5": "home-pass-1"},
 	}
@@ -155,6 +164,10 @@ func (r *Router) read(w io.Writer, tag string) {
 		objs["OBJ_POWERONTIME_ID"] = []map[string]string{{"_InstID": "IGD", "PowerOnTime": "90061"}}
 	case "wlan_client_stat_lua.lua":
 		objs["OBJ_WLAN_AD_ID"] = r.Stations
+	case portForwards:
+		if !r.Empty {
+			objs["OBJ_FWPM_ID"] = r.PortForwards
+		}
 	default:
 		reply, ok := replies[tag]
 		if !ok {
@@ -190,11 +203,16 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 	if got := r.decryptRSA(req.Header.Get("Check")); got != hex.EncodeToString(digest[:]) {
 		r.t.Errorf("bad signature %q", got)
 	}
-	if form.Get("_sessionTOKEN") != Token || form.Get("IF_ACTION") != "Apply" {
+	tag, action := req.URL.Query().Get("_tag"), form.Get("IF_ACTION")
+	if form.Get("_sessionTOKEN") != Token || action != "Apply" && (action != "Delete" || tag != portForwards) {
 		r.t.Errorf("bad token or action in %q", body)
 	}
 	r.Writes = append(r.Writes, form)
-	if !r.IgnoreWrites {
+	switch {
+	case r.IgnoreWrites:
+	case tag == portForwards:
+		r.writePortForward(form)
+	case tag == "wlan_wlansssidconf_lua.lua":
 		for _, ap := range r.APs {
 			if ap["_InstID"] != form.Get("_InstID") {
 				continue
@@ -208,8 +226,44 @@ func (r *Router) write(w io.Writer, req *http.Request, body string, form url.Val
 				r.Passwords[strings.TrimPrefix(ap["_InstID"], "DEV.WIFI.")] = r.password(form)
 			}
 		}
+	default:
+		r.t.Errorf("unexpected write to %s", tag)
 	}
 	io.WriteString(w, "<r><IF_ERRORSTR>SUCC</IF_ERRORSTR></r>")
+}
+
+const portForwards = "firewall_portforwarding_lua.lua"
+
+// writePortForward keeps the IDs of other rules. A new rule doesn't fill a gap in
+// the numbers, but the highest number is used again after its rule is removed.
+func (r *Router) writePortForward(form url.Values) {
+	id := form.Get("_InstID")
+	find := func(id string) int {
+		return slices.IndexFunc(r.PortForwards, func(rule map[string]string) bool { return rule["_InstID"] == id })
+	}
+	i := find(id)
+	switch {
+	case form.Get("IF_ACTION") == "Delete" && i >= 0:
+		r.PortForwards = slices.Delete(r.PortForwards, i, i+1)
+		return
+	case id == "-1" && form.Get("IF_ACTION") == "Apply":
+		n := 1
+		for _, rule := range r.PortForwards {
+			var used int
+			fmt.Sscanf(rule["_InstID"], "DEV.NAT.PtMapping%d", &used)
+			n = max(n, used+1)
+		}
+		i = len(r.PortForwards)
+		r.PortForwards = append(r.PortForwards, map[string]string{"_InstID": fmt.Sprintf("DEV.NAT.PtMapping%d", n), "Interface": ""})
+	case i < 0:
+		r.t.Errorf("write to unknown rule %q", id)
+		return
+	}
+	for name := range form {
+		if name != "_InstID" && name != "IF_ACTION" && name != "_sessionTOKEN" {
+			r.PortForwards[i][name] = form.Get(name)
+		}
+	}
 }
 
 func (r *Router) decryptRSA(value string) string {

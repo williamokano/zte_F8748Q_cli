@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"time"
 )
 
 const (
@@ -176,26 +175,15 @@ func (c *Client) UpdateWiFi(ctx context.Context, id string, update WiFiUpdate) e
 	}
 
 	want := current.with(update)
-	const attempts = 5
-	for i := 1; ; i++ {
+	err = c.confirm(ctx, id, func() (bool, error) {
 		got, err := c.wifiConfig(ctx, id)
-		if err == nil && got.state == want {
-			c.log.Info("WiFi changed", "id", id)
-			return nil
-		}
-		c.log.Debug("change not visible yet", "id", id, "attempt", i, "of", attempts, "error", err)
-		if i == attempts {
-			if err != nil {
-				return fmt.Errorf("%s: change sent, but reading it back failed: %w", id, err)
-			}
-			return fmt.Errorf("%s: router accepted the change but did not apply it", id)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(c.pollInterval):
-		}
+		return got.state == want, err
+	})
+	if err != nil {
+		return fmt.Errorf("%s: %w", id, err)
 	}
+	c.log.Info("WiFi changed", "id", id)
+	return nil
 }
 
 // wifiState is the part of a slot that UpdateWiFi can change.

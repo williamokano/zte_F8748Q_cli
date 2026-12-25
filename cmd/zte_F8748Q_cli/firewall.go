@@ -59,32 +59,6 @@ func (a *app) printSwitch(s f8748q.Switch) error {
 	return printDetails(a.out, [][]string{{"Status", onOff(s.Enabled)}})
 }
 
-func (a *app) portForwardCommand() *cobra.Command {
-	return groupCommand("port-forward", "Work with ports opened to the internet",
-		viewCommand(a, "list", "List the port forwarding rules", routerClient.ListPortForwards, func(rules []f8748q.PortForward) error {
-			var rows [][]string
-			for _, r := range rules {
-				source := r.SourceFirst
-				if r.SourceLast != "" && r.SourceLast != source {
-					source += "-" + r.SourceLast
-				}
-				if source == "" {
-					source = "anywhere"
-				}
-				rows = append(rows, []string{r.ID, r.Name, onOff(r.Enabled), r.Protocol, portRange(r.ExternalFirst, r.ExternalLast),
-					r.Target, portRange(r.InternalFirst, r.InternalLast), source})
-			}
-			return printTable(a.out, []string{"ID", "NAME", "STATUS", "PROTOCOL", "EXTERNAL PORT", "TARGET", "INTERNAL PORT", "SOURCE"}, rows)
-		}))
-}
-
-func portRange(first, last int64) string {
-	if last <= first {
-		return fmt.Sprint(first)
-	}
-	return fmt.Sprintf("%d-%d", first, last)
-}
-
 func (a *app) dnsCommand() *cobra.Command {
 	return groupCommand("dns", "Work with DNS",
 		groupCommand("host", "Work with names in the local network",
